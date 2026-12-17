@@ -2,6 +2,7 @@ import React from 'react';
 import { Lock, Minus, Plus } from 'lucide-react';
 import { getConnectionColorStyles } from '../../../shared/connectionColors';
 import { useAppStore } from '../../store/useAppStore';
+import { getModifierLabel } from '../../utils/platform';
 
 export const StatusBar: React.FC = () => {
   const {
@@ -23,6 +24,7 @@ export const StatusBar: React.FC = () => {
   const conn = connections.find((c) => c.id === connId);
   const isOpen = conn ? openIds.includes(conn.id) : false;
   const connColor = getConnectionColorStyles(conn?.color, theme);
+  const mod = getModifierLabel();
 
   return (
     <footer
@@ -80,8 +82,8 @@ export const StatusBar: React.FC = () => {
       </div>
 
       <div className="flex items-center gap-3 shrink-0">
-        <span className="hidden lg:inline opacity-75">Ctrl+R: 运行 / 应用筛选</span>
-        <span className="hidden lg:inline opacity-75">Ctrl+K: 快速搜索</span>
+        <span className="hidden lg:inline opacity-75">{mod}R: 运行 / 应用筛选</span>
+        <span className="hidden lg:inline opacity-75">{mod}K: 快速搜索</span>
         <div
           className="inline-flex items-center rounded-[5px] h-[18px] px-0.5 gap-0.5"
           style={{
@@ -94,7 +96,7 @@ export const StatusBar: React.FC = () => {
             data-testid="statusbar-zoom-out"
             onClick={zoomOut}
             disabled={uiZoom <= 0.75}
-            title="缩小界面 (Ctrl+-)"
+            title={`缩小界面 (${mod}-)`}
             className="w-4 h-4 rounded-[3px] flex items-center justify-center hover:bg-[var(--nv-bg-toolbar-hover)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
           >
             <Minus size={10} />
@@ -103,7 +105,7 @@ export const StatusBar: React.FC = () => {
             type="button"
             data-testid="statusbar-zoom-reset"
             onClick={resetZoom}
-            title="重置界面缩放为 100% (Ctrl+0)"
+            title={`重置界面缩放为 100% (${mod}0)`}
             className="px-1 h-4 rounded-[3px] nv-mono text-[10.5px] leading-none flex items-center justify-center hover:bg-[var(--nv-bg-toolbar-hover)] cursor-pointer"
           >
             {Math.round(uiZoom * 100)}%
@@ -113,7 +115,7 @@ export const StatusBar: React.FC = () => {
             data-testid="statusbar-zoom-in"
             onClick={zoomIn}
             disabled={uiZoom >= 1.5}
-            title="放大界面 (Ctrl+=)"
+            title={`放大界面 (${mod}=)`}
             className="w-4 h-4 rounded-[3px] flex items-center justify-center hover:bg-[var(--nv-bg-toolbar-hover)] disabled:opacity-35 cursor-pointer disabled:cursor-not-allowed"
           >
             <Plus size={10} />

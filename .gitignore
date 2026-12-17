@@ -6,7 +6,11 @@ dist/
 dist-electron/
 release/
 release-latest/
+release-*/
 *.exe
+*.dmg
+*.pkg
+*.7z
 *.blockmap
 *.yml
 !/.github/**/*.yml

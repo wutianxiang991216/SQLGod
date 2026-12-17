@@ -38,6 +38,7 @@ import {
 import { getConnectionColorStyles } from '../../../shared/connectionColors';
 import type { DatabaseEngine } from '../../../shared/types';
 import { useAppStore } from '../../store/useAppStore';
+import { getModifierLabel, isMacElectron, isMacPlatform } from '../../utils/platform';
 import { ENGINE_META, EngineIcon } from '../common/EngineIcon';
 
 const ENGINES_ORDER: DatabaseEngine[] = [
@@ -139,6 +140,10 @@ export const TopChrome: React.FC = () => {
   const activeConn = connections.find((c) => c.id === activeConnId);
   const activeConnColor = getConnectionColorStyles(activeConn?.color, theme);
   const isElectron = Boolean(window.electronAPI?.isElectron);
+  const isMac = isMacPlatform();
+  const macElectron = isMacElectron();
+  const mod = getModifierLabel();
+  const newQueryShortcut = isMac ? '⌃Q' : 'Ctrl+Q';
 
   const ensureConnDb = (): { connId: string; db: string } | null => {
     if (!activeConnId) {
@@ -159,12 +164,12 @@ export const TopChrome: React.FC = () => {
       items: [
         {
           label: '新建连接...',
-          shortcut: 'Ctrl+N',
+          shortcut: `${mod}N`,
           action: () => setModal({ type: 'connection' }),
         },
         {
           label: '新建查询',
-          shortcut: 'Ctrl+Q',
+          shortcut: newQueryShortcut,
           action: () => openQueryTab(),
         },
         {
@@ -183,7 +188,7 @@ export const TopChrome: React.FC = () => {
         },
         {
           label: '关闭标签页',
-          shortcut: 'Ctrl+W',
+          shortcut: `${mod}W`,
           action: () => closeTab(activeTabId),
         },
       ],
@@ -198,7 +203,7 @@ export const TopChrome: React.FC = () => {
         },
         {
           label: showSidebar ? '隐藏左侧边栏' : '显示左侧边栏',
-          shortcut: 'Ctrl+B',
+          shortcut: `${mod}B`,
           action: toggleSidebar,
         },
         {
@@ -207,22 +212,22 @@ export const TopChrome: React.FC = () => {
         },
         {
           label: `放大界面 (${Math.round(uiZoom * 100)}%)`,
-          shortcut: 'Ctrl+=',
+          shortcut: `${mod}=`,
           action: zoomIn,
         },
         {
           label: '缩小界面',
-          shortcut: 'Ctrl+-',
+          shortcut: `${mod}-`,
           action: zoomOut,
         },
         {
           label: '重置界面缩放 (100%)',
-          shortcut: 'Ctrl+0',
+          shortcut: `${mod}0`,
           action: resetZoom,
         },
         {
           label: '外观与字体设置...',
-          shortcut: 'Ctrl+,',
+          shortcut: `${mod},`,
           action: () => setModal({ type: 'preferences' }),
         },
         {
@@ -285,7 +290,7 @@ export const TopChrome: React.FC = () => {
         },
         {
           label: '选项 / 字体偏好设置...',
-          shortcut: 'Ctrl+,',
+          shortcut: `${mod},`,
           action: () => setModal({ type: 'preferences' }),
         },
       ],
@@ -309,7 +314,7 @@ export const TopChrome: React.FC = () => {
       id: 'window',
       label: '窗口',
       items: [
-        { label: '快速搜索 (Ctrl+K)', action: () => setModal({ type: 'quick_search' }) },
+        { label: `快速搜索 (${mod}K)`, action: () => setModal({ type: 'quick_search' }) },
         { label: '关闭所有标签页', action: closeAllClosableTabs },
       ],
     },
@@ -323,7 +328,7 @@ export const TopChrome: React.FC = () => {
             notify(
               'info',
               '快捷键说明',
-              'Ctrl+R: 运行查询 / 应用筛选 | Ctrl+K: 快速搜索 | Ctrl+N: 新建连接 | Ctrl+Q: 新建查询'
+              `${mod}R: 运行查询 / 应用筛选 | ${mod}K: 快速搜索 | ${mod}N: 新建连接 | ${newQueryShortcut}: 新建查询`
             ),
         },
       ],
@@ -373,6 +378,7 @@ export const TopChrome: React.FC = () => {
         style={{
           background: 'var(--nv-bg-menubar)',
           borderBottom: '1px solid var(--nv-border-light)',
+          paddingLeft: macElectron ? `${Math.ceil(78 / Math.max(0.75, uiZoom))}px` : undefined,
         }}
         className="nv-drag-region h-8 flex items-center justify-between px-3"
       >
@@ -463,7 +469,7 @@ export const TopChrome: React.FC = () => {
           <button
             data-testid="open-preferences-btn"
             onClick={() => setModal({ type: 'preferences' })}
-            title="外观与字体偏好设置 (Ctrl+,)"
+            title={`外观与字体偏好设置 (${mod},)`}
             className="flex items-center gap-1 px-2.5 h-6 rounded-full text-[11px] font-medium hover:bg-[var(--nv-bg-toolbar-hover)] cursor-pointer transition-colors"
             style={{
               background: 'var(--nv-bg-toolbar-hover)',
@@ -488,7 +494,7 @@ export const TopChrome: React.FC = () => {
             <span>{theme === 'light' ? '深色' : '浅色'}</span>
           </button>
 
-          {isElectron && (
+          {isElectron && !macElectron && (
             <div className="flex items-center ml-1">
               <button
                 onClick={() => window.electronAPI?.minimizeWindow()}
@@ -799,7 +805,7 @@ export const TopChrome: React.FC = () => {
                 border: '0.5px solid var(--nv-border-light)',
               }}
             >
-              Ctrl+K
+              {`${mod}K`}
             </kbd>
           </button>
 

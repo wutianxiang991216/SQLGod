@@ -11,7 +11,7 @@
 - **PostgreSQL**
 - **SQLite**（内置示例电商库，开箱即用）
 - **SQL Server (MSSQL)**
-- **Oracle**
+- **Oracle**（内置纯 JS Thin 模式，无需安装 Oracle Instant Client）
 - **MongoDB**
 - **Redis**（Keyspace 浏览器、类型编辑与 CLI 终端）
 - **Elasticsearch / OpenSearch**（内置无额外依赖 HTTP/HTTPS 驱动，支持 REST Dev Tools、`/_sql`、索引/Mapping 管理与节点监控）
@@ -54,8 +54,9 @@
 # 1. 安装依赖
 npm install
 
-# 2. 启动 Web 开发模式（前端 Vite + 后端 Express）
-npm run dev
+# 2. 启动 Web 开发模式（分别开启后端 Express 与前端 Vite）
+npm run dev:server
+npm run dev:web
 
 # 3. 启动 Electron 桌面开发窗口
 npm run dev:electron
@@ -68,17 +69,35 @@ npm run build
 
 ---
 
-## Windows 打包
+## 打包与发布（Windows / macOS）
+
+### Windows 本地打包
 
 ```bash
-# 生成桌面安装版 (SQLGod-Setup-1.0.0.exe) 与便携版 (SQLGod-1.0.0-Portable.exe)
+# 生成独立安装版 (SQLGod-Setup-1.0.0.exe) 与便携版 (SQLGod-1.0.0-Portable.exe)
 npm run package:win
 
-# 编译轻量启动器 (SQLGod-Lite.exe)
+# 编译轻量托盘启动器 (SQLGod-Lite.exe，需搭配本机 Node.js 与构建后的源码目录使用)
 npm run package:lite
 ```
 
-> **提示**：由于打包后的 `.exe` 超过 100 MB（超出 GitHub 单文件上传限制），`.gitignore` 已默认排除 `release/`、`release-latest/`、`*.exe` 与 `node_modules/`；推荐将代码推送到 GitHub 后，通过 **GitHub Releases** 上传分发 `.exe` 安装包。
+### macOS 本地打包（需在 macOS 环境执行）
+
+```bash
+# 生成 Apple Silicon (arm64) 与 Intel (x64) 的 .dmg 与 .zip 包
+npm run package:mac
+```
+
+- 无 Apple 开发者证书时可通过 GitHub Actions 自动进行 ad-hoc 签名打包；首次打开若系统提示“无法验证开发者”或“已损坏”，请在将 `SQLGod.app` 拖入「应用程序」后运行 `xattr -cr /Applications/SQLGod.app` 再打开，或在「系统设置 → 隐私与安全性」中点击「仍要打开」。
+- 如需正式签名与公证，可在 GitHub 仓库 `Settings -> Secrets and variables -> Actions` 中配置 `CSC_LINK`、`CSC_KEY_PASSWORD` 及 `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID`（或 `APPLE_API_KEY`、`APPLE_API_KEY_ID`、`APPLE_API_ISSUER`）。
+
+### GitHub Actions 自动构建与 Release 发布
+
+仓库已配置 [`.github/workflows/release.yml`](.github/workflows/release.yml)，支持两条触发路径：
+1. **推送版本标签自动发布**：执行 `git tag v1.0.0` 并 `git push origin v1.0.0` 后，云端会自动并行构建 Windows（x64 `.exe`）与 macOS（`arm64` / `x64` `.dmg` 与 `.zip`），并自动创建 GitHub Release 上传所有安装包。
+2. **手动试构建**：在 GitHub 仓库的 **Actions → Release → Run workflow** 点击触发，可在不发布 Release 的情况下先验证跨平台构建并下载测试产物。
+
+> **提示**：由于打包后的 `.exe` / `.dmg` 文件体积较大，`.gitignore` 已默认排除 `release/`、`release-latest/`、`release-*/`、`*.exe`、`*.dmg`、`*.pkg` 与 `node_modules/`，请通过 **GitHub Releases** 或 Actions 产物下载安装包。
 
 ---
 

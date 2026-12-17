@@ -1,0 +1,157 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Normalize lockfile registry
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const p='package-lock.json'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replaceAll('https://registry.npmmirror.com/','https://registry.npmjs.org/'));"
+
+      - name: Install dependencies
+        shell: pwsh
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org
+
+      - name: Typecheck and test
+        shell: pwsh
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build and package Windows
+        shell: pwsh
+        run: |
+          npm run build
+          npx electron-builder --win --x64 --publish never
+          if (Test-Path 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe') {
+            node scripts/build-lite-launcher.mjs
+          }
+          Get-ChildItem release\*.exe | Select-Object Name, Length
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release/*.exe
+          if-no-files-found: error
+
+  build-macos:
+    name: Build macOS (arm64 & x64)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Normalize lockfile registry
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const p='package-lock.json'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replaceAll('https://registry.npmmirror.com/','https://registry.npmjs.org/'));"
+
+      - name: Install dependencies
+        shell: bash
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org
+
+      - name: Typecheck and test
+        shell: bash
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build and package macOS
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          npm run build
+          if [ -n "${CSC_LINK:-}" ]; then
+            npx electron-builder --mac --arm64 --x64 --publish never
+          else
+            node -e "const fs=require('fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); pkg.build.mac.identity='-'; pkg.build.mac.hardenedRuntime=false; pkg.build.mac.gatekeeperAssess=false; pkg.build.mac.notarize=false; fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));"
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --arm64 --x64 --publish never
+          fi
+          ls -lh release/*.dmg release/*.zip
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: |
+            release/*.dmg
+            release/*.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh artifacts
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*
+          body: |
+            ## SQLGod 跨平台安装包说明
+
+            ### Windows
+            - `SQLGod-Setup-*.exe`：标准桌面安装版（支持选择安装路径、创建桌面/开始菜单快捷方式）
+            - `SQLGod-*-Portable.exe`：单文件便携免安装版（解压即用，内置全部运行环境）
+            - `SQLGod-Lite.exe`：轻量托盘启动器（约 23 KB，需搭配本机 Node.js 与构建后的源码目录使用）
+
+            ### macOS
+            - `SQLGod-*-mac-arm64.dmg` / `.zip`：Apple Silicon（M1/M2/M3/M4）版本
+            - `SQLGod-*-mac-x64.dmg` / `.zip`：Intel Mac 版本
+
+            > **macOS 首次打开提示（未配置 Apple 开发者签名证书时默认使用 ad-hoc 签名）**：
+            > 将 `SQLGod.app` 拖入「应用程序」后，如系统提示“无法验证开发者”或“已损坏”，可在终端执行：
+            > ```bash
+            > xattr -cr /Applications/SQLGod.app
+            > ```
+            > 再打开应用，或在「系统设置 → 隐私与安全性」中点击「仍要打开」。

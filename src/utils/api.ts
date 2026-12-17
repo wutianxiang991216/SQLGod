@@ -1,5 +1,6 @@
 export interface ElectronApiBridge {
   isElectron: boolean;
+  platform?: string;
   minimizeWindow: () => Promise<void>;
   toggleMaximizeWindow: () => Promise<boolean>;
   closeWindow: () => Promise<void>;

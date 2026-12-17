@@ -14,6 +14,7 @@
     "build": "npm run build:server && npm run build:web",
     "start": "npm run build && electron dist-electron/electron/main.js",
     "package:win": "npm run build && electron-builder --win",
+    "package:mac": "npm run build && electron-builder --mac",
     "package:lite": "npm run build && node scripts/build-lite-launcher.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run"
@@ -29,12 +30,14 @@
     "asarUnpack": [
       "node_modules/sql.js/**"
     ],
+    "npmRebuild": false,
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
       "build/**/*",
       "package.json",
       "!**/*.map",
+      "!node_modules/oracledb/build/Release/**",
       "!node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
       "!node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
       "!node_modules/.cache/**/*",
@@ -76,6 +79,32 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.icns",
+      "darkModeSupport": true,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SQLGod-${version}-mac-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "SQLGod ${version}",
+      "artifactName": "SQLGod-${version}-mac-${arch}.${ext}"
     }
   },
   "dependencies": {

@@ -1,4 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, screen } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  screen,
+  type BrowserWindowConstructorOptions,
+} from 'electron';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
@@ -6,45 +14,147 @@ import { connectionManager } from '../server/drivers/connectionManager';
 import { stopAutomationScheduler } from '../server/core/automationManager';
 import { startServer } from '../server/index';
 
+const isMac = process.platform === 'darwin';
+app.setName('SQLGod');
+
 let mainWindow: BrowserWindow | null = null;
 let backendServer: http.Server | null = null;
+let backendPort: number | null = null;
+let creatingWindow: Promise<void> | null = null;
+let isQuitting = false;
+let cleanupPromise: Promise<void> | null = null;
 
-async function createMainWindow() {
-  const isDev = process.env.VITE_DEV_SERVER_URL !== undefined || process.argv.includes('--dev');
-  const baseAppPath = app.isPackaged ? app.getAppPath() : path.resolve(__dirname, '..', '..');
-  let targetUrl = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
+function cleanupResources(): Promise<void> {
+  if (cleanupPromise) return cleanupPromise;
+  cleanupPromise = (async () => {
+    try {
+      stopAutomationScheduler();
+    } catch {
+      // ignore scheduler stop errors on exit
+    }
+    try {
+      await connectionManager.closeAll();
+    } catch {
+      // ignore connection close errors on exit
+    }
+    const srv = backendServer;
+    backendServer = null;
+    backendPort = null;
+    if (srv) {
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1500);
+        srv.close(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+        if (typeof srv.closeAllConnections === 'function') {
+          srv.closeAllConnections();
+        }
+      });
+    }
+  })();
+  return cleanupPromise;
+}
 
-  if (!isDev) {
-    const distDir = path.join(baseAppPath, 'dist');
-    const started = await startServer(0, distDir);
-    backendServer = started.server;
-    targetUrl = `http://127.0.0.1:${started.port}`;
-  }
-
-  const { width: waW, height: waH } = screen.getPrimaryDisplay().workAreaSize;
-  mainWindow = new BrowserWindow({
-    width: Math.min(1440, Math.max(960, waW - 40)),
-    height: Math.min(900, Math.max(620, waH - 40)),
-    minWidth: 820,
-    minHeight: 560,
-    title: 'SQLGod',
-    icon: path.join(baseAppPath, 'build', 'icon.png'),
-    frame: false,
-    titleBarStyle: 'hidden',
-    backgroundColor: '#1e2228',
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      spellcheck: false,
+function installMacApplicationMenu(): void {
+  if (!isMac) return;
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: 'SQLGod',
+      submenu: [
+        { role: 'about', label: '关于 SQLGod' },
+        { type: 'separator' },
+        { role: 'services', label: '服务' },
+        { type: 'separator' },
+        { role: 'hide', label: '隐藏 SQLGod' },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        { role: 'quit', label: '退出 SQLGod' },
+      ],
     },
+    { role: 'editMenu', label: '编辑' },
+    {
+      label: '视图',
+      submenu: [
+        // Intentionally omit reload/forceReload/zoom so Cmd+R runs SQL and zoom stays managed by the app
+        { role: 'toggleDevTools', label: '切换开发者工具' },
+        { role: 'togglefullscreen', label: '进入/退出全屏' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { role: 'minimize', label: '最小化' },
+        { role: 'zoom', label: '缩放' },
+        { type: 'separator' },
+        { role: 'front', label: '前置全部窗口' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+async function createMainWindow(): Promise<void> {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+    return;
+  }
+  if (creatingWindow) return creatingWindow;
+
+  creatingWindow = (async () => {
+    const isDev = process.env.VITE_DEV_SERVER_URL !== undefined || process.argv.includes('--dev');
+    const baseAppPath = app.isPackaged ? app.getAppPath() : path.resolve(__dirname, '..', '..');
+    let targetUrl = process.env.VITE_DEV_SERVER_URL || 'http://127.0.0.1:5173';
+
+    if (!isDev) {
+      if (!backendServer || backendPort === null) {
+        const distDir = path.join(baseAppPath, 'dist');
+        const started = await startServer(0, distDir);
+        backendServer = started.server;
+        backendPort = started.port;
+      }
+      targetUrl = `http://127.0.0.1:${backendPort}`;
+    }
+
+    const { width: waW, height: waH } = screen.getPrimaryDisplay().workAreaSize;
+    const windowOptions: BrowserWindowConstructorOptions = {
+      width: Math.min(1440, Math.max(960, waW - 40)),
+      height: Math.min(900, Math.max(620, waH - 40)),
+      minWidth: 820,
+      minHeight: 560,
+      title: 'SQLGod',
+      icon: path.join(baseAppPath, 'build', 'icon.png'),
+      backgroundColor: '#1e2228',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        spellcheck: false,
+      },
+      ...(isMac
+        ? {
+            titleBarStyle: 'hiddenInset',
+            trafficLightPosition: { x: 12, y: 10 },
+          }
+        : {
+            frame: false,
+            titleBarStyle: 'hidden',
+          }),
+    };
+
+    mainWindow = new BrowserWindow(windowOptions);
+    await mainWindow.loadURL(targetUrl);
+
+    mainWindow.on('closed', () => {
+      mainWindow = null;
+    });
+  })().finally(() => {
+    creatingWindow = null;
   });
 
-  await mainWindow.loadURL(targetUrl);
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
+  return creatingWindow;
 }
 
 ipcMain.handle('window:minimize', () => {
@@ -114,7 +224,9 @@ ipcMain.handle(
   }
 );
 
-app.disableHardwareAcceleration();
+if (!isMac) {
+  app.disableHardwareAcceleration();
+}
 app.commandLine.appendSwitch('js-flags', '--max-old-space-size=384');
 app.commandLine.appendSwitch('disk-cache-size', '16777216');
 app.commandLine.appendSwitch(
@@ -127,21 +239,47 @@ if (!gotSingleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    } else {
+      void createMainWindow();
+    }
+  });
+
+  app.whenReady().then(() => {
+    installMacApplicationMenu();
+    if (isMac) {
+      const baseAppPath = app.isPackaged ? app.getAppPath() : path.resolve(__dirname, '..', '..');
+      const iconPath = path.join(baseAppPath, 'build', 'icon.png');
+      if (fs.existsSync(iconPath)) {
+        app.dock?.setIcon(iconPath);
+      }
+    }
+    void createMainWindow();
+  });
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createMainWindow();
+    } else if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
   });
-  app.whenReady().then(createMainWindow);
-}
 
-app.on('window-all-closed', async () => {
-  stopAutomationScheduler();
-  await connectionManager.closeAll();
-  if (backendServer) {
-    backendServer.close();
-  }
-  if (process.platform !== 'darwin') {
-    app.quit();
-  }
-});
+  app.on('before-quit', (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    isQuitting = true;
+    void cleanupResources().finally(() => {
+      app.quit();
+    });
+  });
+
+  app.on('window-all-closed', () => {
+    if (!isMac) {
+      app.quit();
+    }
+  });
+}

@@ -2,12 +2,37 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 
-const SIZE = 256;
-const pixels = Buffer.alloc(SIZE * SIZE * 4);
+const BASE_SIZE = 256;
 
-function blendPixel(x, y, r, g, b, a) {
-  if (x < 0 || x >= SIZE || y < 0 || y >= SIZE || a <= 0) return;
-  const idx = (y * SIZE + x) * 4;
+const CRC_TABLE = new Uint32Array(256);
+for (let n = 0; n < 256; n++) {
+  let c = n;
+  for (let k = 0; k < 8; k++) {
+    c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  }
+  CRC_TABLE[n] = c >>> 0;
+}
+
+function crc32(buf) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function blendPixel(pixels, size, x, y, r, g, b, a) {
+  if (x < 0 || x >= size || y < 0 || y >= size || a <= 0) return;
+  const idx = (y * size + x) * 4;
   const alpha = Math.min(1, a / 255);
   const inv = 1 - alpha;
   pixels[idx] = Math.round(r * alpha + pixels[idx] * inv);
@@ -42,8 +67,16 @@ function sampleCubicBezier(p0, p1, p2, p3, steps) {
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const mt = 1 - t;
-    const x = mt * mt * mt * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t * t * t * p3[0];
-    const y = mt * mt * mt * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t * t * t * p3[1];
+    const x =
+      mt * mt * mt * p0[0] +
+      3 * mt * mt * t * p1[0] +
+      3 * mt * t * t * p2[0] +
+      t * t * t * p3[0];
+    const y =
+      mt * mt * mt * p0[1] +
+      3 * mt * mt * t * p1[1] +
+      3 * mt * t * t * p2[1] +
+      t * t * t * p3[1];
     pts.push([x, y]);
   }
   return pts;
@@ -64,76 +97,89 @@ function distToPolyline(px, py, pts) {
   return min;
 }
 
-for (let y = 0; y < SIZE; y++) {
-  for (let x = 0; x < SIZE; x++) {
-    if (!insideRoundedRect(x, y, 10, 10, 236, 236, 48)) continue;
-    const t = (x + y) / (SIZE * 2);
-    // SQLGod blue-to-emerald gradient
-    const r = Math.round(35 * (1 - t) + 16 * t);
-    const g = Math.round(115 * (1 - t) + 185 * t);
-    const b = Math.round(220 * (1 - t) + 135 * t);
-    blendPixel(x, y, r, g, b, 255);
+function renderIconPng(size) {
+  const pixels = Buffer.alloc(size * size * 4);
+  const s = size / BASE_SIZE;
+  const feather = Math.max(0.75, 1.5 / s);
 
-    // Subtle database cylinder highlight rings at bottom-right
-    const dy = (y - 188) / 14;
-    const dx = (x - 178) / 42;
-    const ring = Math.abs(dx * dx + dy * dy - 1);
-    if (ring < 0.16 && x > 130 && y > 165) {
-      blendPixel(x, y, 255, 255, 255, 45);
-    }
+  for (let y = 0; y < size; y++) {
+    const uy = (y + 0.5) / s;
+    for (let x = 0; x < size; x++) {
+      const ux = (x + 0.5) / s;
+      if (!insideRoundedRect(ux, uy, 10, 10, 236, 236, 48)) continue;
 
-    // Crisp white 'S' monogram
-    const dMin = distToPolyline(x, y, sCurvePoints);
-    if (dMin <= 14.5) {
-      const aa = dMin <= 13 ? 255 : Math.round(255 * Math.max(0, 1 - (dMin - 13) / 1.5));
-      blendPixel(x, y, 255, 255, 255, aa);
+      const t = (ux + uy) / (BASE_SIZE * 2);
+      // SQLGod blue-to-emerald gradient
+      const r = Math.round(35 * (1 - t) + 16 * t);
+      const g = Math.round(115 * (1 - t) + 185 * t);
+      const b = Math.round(220 * (1 - t) + 135 * t);
+      blendPixel(pixels, size, x, y, r, g, b, 255);
+
+      // Subtle database cylinder highlight rings at bottom-right
+      const dy = (uy - 188) / 14;
+      const dx = (ux - 178) / 42;
+      const ring = Math.abs(dx * dx + dy * dy - 1);
+      if (ring < 0.16 && ux > 130 && uy > 165) {
+        blendPixel(pixels, size, x, y, 255, 255, 255, 45);
+      }
+
+      // Crisp white 'S' monogram
+      if (ux >= 64 && ux <= 192 && uy >= 48 && uy <= 208) {
+        const dMin = distToPolyline(ux, uy, sCurvePoints);
+        if (dMin <= 14.5) {
+          const aa =
+            dMin <= 14.5 - feather
+              ? 255
+              : Math.round(255 * Math.max(0, 1 - (dMin - (14.5 - feather)) / feather));
+          blendPixel(pixels, size, x, y, 255, 255, 255, aa);
+        }
+      }
     }
   }
-}
 
-function crc32(buf) {
-  let crc = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    crc ^= buf[i];
-    for (let j = 0; j < 8; j++) {
-      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-    }
+  const rawRows = Buffer.alloc(size * (1 + size * 4));
+  for (let y = 0; y < size; y++) {
+    const rowStart = y * (1 + size * 4);
+    rawRows[rowStart] = 0; // filter None
+    pixels.copy(rawRows, rowStart + 1, y * size * 4, (y + 1) * size * 4);
   }
-  return (crc ^ 0xffffffff) >>> 0;
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const idat = zlib.deflateSync(rawRows, { level: 9 });
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', idat),
+    makeChunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
-function makeChunk(type, data) {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length, 0);
-  const typeBuf = Buffer.from(type, 'ascii');
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-  return Buffer.concat([len, typeBuf, data, crcBuf]);
+function buildIcns(entries) {
+  const chunks = entries.map(([osType, pngBuf]) => {
+    const header = Buffer.alloc(8);
+    header.write(osType, 0, 4, 'ascii');
+    header.writeUInt32BE(8 + pngBuf.length, 4);
+    return Buffer.concat([header, pngBuf]);
+  });
+  const totalPayload = chunks.reduce((sum, c) => sum + c.length, 0);
+  const fileHeader = Buffer.alloc(8);
+  fileHeader.write('icns', 0, 4, 'ascii');
+  fileHeader.writeUInt32BE(8 + totalPayload, 4);
+  return Buffer.concat([fileHeader, ...chunks]);
 }
 
-const rawRows = Buffer.alloc(SIZE * (1 + SIZE * 4));
-for (let y = 0; y < SIZE; y++) {
-  const rowStart = y * (1 + SIZE * 4);
-  rawRows[rowStart] = 0; // filter None
-  pixels.copy(rawRows, rowStart + 1, y * SIZE * 4, (y + 1) * SIZE * 4);
-}
-
-const ihdr = Buffer.alloc(13);
-ihdr.writeUInt32BE(SIZE, 0);
-ihdr.writeUInt32BE(SIZE, 4);
-ihdr[8] = 8; // bit depth
-ihdr[9] = 6; // RGBA
-ihdr[10] = 0;
-ihdr[11] = 0;
-ihdr[12] = 0;
-
-const idat = zlib.deflateSync(rawRows, { level: 9 });
-const pngBuf = Buffer.concat([
-  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-  makeChunk('IHDR', ihdr),
-  makeChunk('IDAT', idat),
-  makeChunk('IEND', Buffer.alloc(0)),
-]);
+const png128 = renderIconPng(128);
+const png256 = renderIconPng(256);
+const png512 = renderIconPng(512);
+const png1024 = renderIconPng(1024);
 
 // Build standard ICO wrapping the 256x256 PNG (Windows Vista/7/10/11 standard)
 const icoHeader = Buffer.alloc(6);
@@ -148,13 +194,20 @@ dirEntry[2] = 0;
 dirEntry[3] = 0;
 dirEntry.writeUInt16LE(1, 4); // planes
 dirEntry.writeUInt16LE(32, 6); // bpp
-dirEntry.writeUInt32LE(pngBuf.length, 8);
+dirEntry.writeUInt32LE(png256.length, 8);
 dirEntry.writeUInt32LE(22, 12); // offset = 6 + 16
 
-const icoBuf = Buffer.concat([icoHeader, dirEntry, pngBuf]);
+const icoBuf = Buffer.concat([icoHeader, dirEntry, png256]);
+const icnsBuf = buildIcns([
+  ['ic07', png128],
+  ['ic08', png256],
+  ['ic09', png512],
+  ['ic10', png1024],
+]);
 
 const outDir = path.resolve('build');
 fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(path.join(outDir, 'icon.png'), pngBuf);
+fs.writeFileSync(path.join(outDir, 'icon.png'), png1024);
 fs.writeFileSync(path.join(outDir, 'icon.ico'), icoBuf);
-console.log('Generated build/icon.png and build/icon.ico successfully');
+fs.writeFileSync(path.join(outDir, 'icon.icns'), icnsBuf);
+console.log('Generated build/icon.png (1024x1024), build/icon.ico, and build/icon.icns successfully');

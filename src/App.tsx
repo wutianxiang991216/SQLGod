@@ -230,7 +230,7 @@ export const App: React.FC = () => {
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         setModal({ type: 'connection' });
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'q') {
+      } else if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'q') {
         e.preventDefault();
         openQueryTab();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') {
