@@ -1,19 +1,15 @@
+import { isDmEngine, isMysqlFamily, isOracleFamily, isPostgresFamily } from '../../shared/engines';
 import type { DatabaseEngine } from '../../shared/types';
 
 export function quoteIdent(engine: DatabaseEngine, ident: string): string {
   if (!ident) return ident;
-  switch (engine) {
-    case 'mysql':
-    case 'mariadb':
-      return `\`${ident.replace(/`/g, '``')}\``;
-    case 'mssql':
-      return `[${ident.replace(/\]/g, ']]')}]`;
-    case 'postgres':
-    case 'sqlite':
-    case 'oracle':
-    default:
-      return `"${ident.replace(/"/g, '""')}"`;
+  if (isMysqlFamily(engine)) {
+    return `\`${ident.replace(/`/g, '``')}\``;
   }
+  if (engine === 'mssql') {
+    return `[${ident.replace(/\]/g, ']]')}]`;
+  }
+  return `"${ident.replace(/"/g, '""')}"`;
 }
 
 export function quoteTable(
@@ -29,10 +25,10 @@ export function quoteTable(
     }
     return qTable;
   }
-  if (engine === 'mysql' || engine === 'mariadb') {
+  if (isMysqlFamily(engine)) {
     return database ? `${quoteIdent(engine, database)}.${qTable}` : qTable;
   }
-  if (engine === 'postgres') {
+  if (isPostgresFamily(engine)) {
     const sch = schema || 'public';
     return `${quoteIdent(engine, sch)}.${qTable}`;
   }
@@ -42,8 +38,12 @@ export function quoteTable(
       ? `${quoteIdent(engine, database)}.${quoteIdent(engine, sch)}.${qTable}`
       : `${quoteIdent(engine, sch)}.${qTable}`;
   }
-  if (engine === 'oracle') {
+  if (isOracleFamily(engine)) {
     return schema ? `${quoteIdent(engine, schema)}.${qTable}` : qTable;
+  }
+  if (isDmEngine(engine)) {
+    const owner = schema || database;
+    return owner ? `${quoteIdent(engine, owner)}.${qTable}` : qTable;
   }
   return qTable;
 }
@@ -52,7 +52,7 @@ export function formatSqlLiteral(engine: DatabaseEngine, value: unknown): string
   if (value === null || value === undefined) return 'NULL';
 
   if (typeof value === 'boolean') {
-    if (engine === 'postgres' || engine === 'mysql' || engine === 'mariadb') {
+    if (isPostgresFamily(engine) || isMysqlFamily(engine)) {
       return value ? 'TRUE' : 'FALSE';
     }
     return value ? '1' : '0';
@@ -75,7 +75,7 @@ export function formatSqlLiteral(engine: DatabaseEngine, value: unknown): string
   if (Buffer.isBuffer(value) || value instanceof Uint8Array) {
     const hex = Buffer.from(value).toString('hex');
     if (engine === 'mssql') return `0x${hex}`;
-    if (engine === 'postgres') return `'\\x${hex}'::bytea`;
+    if (isPostgresFamily(engine)) return `'\\x${hex}'::bytea`;
     return `X'${hex}'`;
   }
 
@@ -88,7 +88,7 @@ export function formatSqlLiteral(engine: DatabaseEngine, value: unknown): string
 }
 
 export function escapeSqlString(engine: DatabaseEngine, text: string): string {
-  if (engine === 'mysql' || engine === 'mariadb') {
+  if (isMysqlFamily(engine)) {
     const escaped = text
       .replace(/\\/g, '\\\\')
       .replace(/'/g, "\\'")
@@ -117,90 +117,112 @@ export function buildPaginationClause(
     const orderPrefix = hasOrderBy ? '' : 'ORDER BY (SELECT NULL) ';
     return `${orderPrefix}OFFSET ${safeOffset} ROWS FETCH NEXT ${safeLimit} ROWS ONLY`;
   }
-  if (engine === 'oracle') {
+  if (isOracleFamily(engine)) {
     return `OFFSET ${safeOffset} ROWS FETCH NEXT ${safeLimit} ROWS ONLY`;
   }
   return `LIMIT ${safeLimit} OFFSET ${safeOffset}`;
 }
 
 export function getEngineTypes(engine: DatabaseEngine): string[] {
-  switch (engine) {
-    case 'sqlite':
-      return ['INTEGER', 'TEXT', 'REAL', 'BLOB', 'NUMERIC', 'BOOLEAN', 'DATETIME'];
-    case 'mysql':
-    case 'mariadb':
-      return [
-        'INT',
-        'BIGINT',
-        'SMALLINT',
-        'TINYINT',
-        'VARCHAR',
-        'CHAR',
-        'TEXT',
-        'LONGTEXT',
-        'DECIMAL',
-        'DOUBLE',
-        'FLOAT',
-        'BOOLEAN',
-        'DATE',
-        'DATETIME',
-        'TIMESTAMP',
-        'JSON',
-        'BLOB',
-      ];
-    case 'postgres':
-      return [
-        'INTEGER',
-        'BIGINT',
-        'SMALLINT',
-        'SERIAL',
-        'BIGSERIAL',
-        'VARCHAR',
-        'TEXT',
-        'CHAR',
-        'NUMERIC',
-        'DOUBLE PRECISION',
-        'REAL',
-        'BOOLEAN',
-        'DATE',
-        'TIMESTAMP',
-        'TIMESTAMPTZ',
-        'JSONB',
-        'UUID',
-        'BYTEA',
-      ];
-    case 'mssql':
-      return [
-        'INT',
-        'BIGINT',
-        'SMALLINT',
-        'TINYINT',
-        'BIT',
-        'NVARCHAR',
-        'VARCHAR',
-        'NTEXT',
-        'DECIMAL',
-        'FLOAT',
-        'DATE',
-        'DATETIME2',
-        'UNIQUEIDENTIFIER',
-        'VARBINARY',
-      ];
-    case 'oracle':
-      return [
-        'NUMBER',
-        'INTEGER',
-        'VARCHAR2',
-        'NVARCHAR2',
-        'CHAR',
-        'CLOB',
-        'DATE',
-        'TIMESTAMP',
-        'FLOAT',
-        'BLOB',
-        'RAW',
-      ];
-    default:
-      return ['STRING', 'NUMBER', 'BOOLEAN', 'OBJECT', 'ARRAY', 'DATE'];
+  if (engine === 'sqlite') {
+    return ['INTEGER', 'TEXT', 'REAL', 'BLOB', 'NUMERIC', 'BOOLEAN', 'DATETIME'];
   }
+  if (isMysqlFamily(engine)) {
+    return [
+      'INT',
+      'BIGINT',
+      'SMALLINT',
+      'TINYINT',
+      'VARCHAR',
+      'CHAR',
+      'TEXT',
+      'LONGTEXT',
+      'DECIMAL',
+      'DOUBLE',
+      'FLOAT',
+      'BOOLEAN',
+      'DATE',
+      'DATETIME',
+      'TIMESTAMP',
+      'JSON',
+      'BLOB',
+    ];
+  }
+  if (isPostgresFamily(engine)) {
+    return [
+      'INTEGER',
+      'BIGINT',
+      'SMALLINT',
+      'SERIAL',
+      'BIGSERIAL',
+      'VARCHAR',
+      'TEXT',
+      'CHAR',
+      'NUMERIC',
+      'DOUBLE PRECISION',
+      'REAL',
+      'BOOLEAN',
+      'DATE',
+      'TIMESTAMP',
+      'TIMESTAMPTZ',
+      'JSONB',
+      'UUID',
+      'BYTEA',
+    ];
+  }
+  if (engine === 'mssql') {
+    return [
+      'INT',
+      'BIGINT',
+      'SMALLINT',
+      'TINYINT',
+      'BIT',
+      'NVARCHAR',
+      'VARCHAR',
+      'NTEXT',
+      'DECIMAL',
+      'FLOAT',
+      'DATE',
+      'DATETIME2',
+      'UNIQUEIDENTIFIER',
+      'VARBINARY',
+    ];
+  }
+  if (isOracleFamily(engine)) {
+    return [
+      'NUMBER',
+      'INTEGER',
+      'VARCHAR2',
+      'NVARCHAR2',
+      'CHAR',
+      'CLOB',
+      'DATE',
+      'TIMESTAMP',
+      'FLOAT',
+      'BLOB',
+      'RAW',
+    ];
+  }
+  if (isDmEngine(engine)) {
+    return [
+      'INT',
+      'BIGINT',
+      'SMALLINT',
+      'TINYINT',
+      'VARCHAR',
+      'VARCHAR2',
+      'CHAR',
+      'NUMBER',
+      'NUMERIC',
+      'DECIMAL',
+      'DOUBLE',
+      'BIT',
+      'DATE',
+      'TIMESTAMP',
+      'CLOB',
+      'TEXT',
+      'BLOB',
+    ];
+  }
+  return ['STRING', 'NUMBER', 'BOOLEAN', 'OBJECT', 'ARRAY', 'DATE'];
 }

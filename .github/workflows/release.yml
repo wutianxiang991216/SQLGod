@@ -120,12 +120,75 @@ jobs:
             release/*.zip
           if-no-files-found: error
 
+  build-linux:
+    name: Build Linux (x64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install Linux packaging tools
+        shell: bash
+        run: sudo apt-get update && sudo apt-get install -y rpm xz-utils
+
+      - name: Normalize lockfile registry
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const p='package-lock.json'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replaceAll('https://registry.npmmirror.com/','https://registry.npmjs.org/'));"
+
+      - name: Install dependencies
+        shell: bash
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org
+
+      - name: Typecheck and test
+        shell: bash
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build and package Linux
+        shell: bash
+        run: |
+          npm run build
+          npx electron-builder --linux --x64 --publish never
+          ls -lh release/*.AppImage release/*.deb release/*.rpm
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: |
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+          if-no-files-found: error
+
   publish-release:
     name: Publish GitHub Release
-    needs: [build-windows, build-macos]
+    needs: [build-windows, build-macos, build-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Generate release notes
+        shell: bash
+        run: |
+          node scripts/extract-release-notes.mjs --tag "${{ github.ref_name }}" --out release-notes.md
+          cat release-notes.md
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -138,23 +201,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: SQLGod ${{ github.ref_name }}
+          body_path: release-notes.md
           generate_release_notes: true
           files: artifacts/*
-          body: |
-            ## SQLGod 跨平台安装包说明
-
-            ### Windows
-            - `SQLGod-Setup-*.exe`：标准桌面安装版（支持选择安装路径、创建桌面/开始菜单快捷方式）
-            - `SQLGod-*-Portable.exe`：单文件便携免安装版（解压即用，内置全部运行环境）
-            - `SQLGod-Lite.exe`：轻量托盘启动器（约 23 KB，需搭配本机 Node.js 与构建后的源码目录使用）
-
-            ### macOS
-            - `SQLGod-*-mac-arm64.dmg` / `.zip`：Apple Silicon（M1/M2/M3/M4）版本
-            - `SQLGod-*-mac-x64.dmg` / `.zip`：Intel Mac 版本
-
-            > **macOS 首次打开提示（未配置 Apple 开发者签名证书时默认使用 ad-hoc 签名）**：
-            > 将 `SQLGod.app` 拖入「应用程序」后，如系统提示“无法验证开发者”或“已损坏”，可在终端执行：
-            > ```bash
-            > xattr -cr /Applications/SQLGod.app
-            > ```
-            > 再打开应用，或在「系统设置 → 隐私与安全性」中点击「仍要打开」。

@@ -7,6 +7,7 @@ import type {
   GridColumnMeta,
 } from '../../../shared/types';
 import { apiFetch } from '../../utils/api';
+import { getModifierLabel } from '../../utils/platform';
 
 const OPERATORS: { value: FilterOperator; label: string; arity: 0 | 1 | 2 }[] = [
   { value: '=', label: '等于 (=)', arity: 1 },
@@ -56,6 +57,7 @@ export const FilterWizard: React.FC<{
   const [presets, setPresets] = useState<FilterPreset[]>([]);
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetName, setPresetName] = useState('');
+  const mod = getModifierLabel();
 
   useEffect(() => {
     apiFetch<{ presets: FilterPreset[] }>('/api/query/filter-presets')
@@ -133,7 +135,7 @@ export const FilterWizard: React.FC<{
             className="nv-btn nv-btn-primary"
           >
             <Play size={12} />
-            应用 (Ctrl+R)
+            {`应用 (${mod}R)`}
           </button>
 
           <button onClick={onClear} className="nv-btn">
@@ -196,7 +198,7 @@ export const FilterWizard: React.FC<{
               <div
                 key={cond.id}
                 data-testid={`filter-row-${idx}`}
-                className="flex items-center gap-1.5 flex-wrap"
+                className="flex items-center gap-2 flex-wrap"
               >
                 <input
                   type="checkbox"
@@ -207,19 +209,21 @@ export const FilterWizard: React.FC<{
 
                 {idx === 0 ? (
                   <span
-                    className="w-12 text-center text-[11px] font-semibold"
+                    className="w-[56px] shrink-0 whitespace-nowrap text-center text-[11px] font-semibold"
                     style={{ color: 'var(--nv-text-muted)' }}
                   >
                     WHERE
                   </span>
                 ) : (
                   <button
+                    type="button"
+                    title="点击切换 AND / OR 逻辑关系"
                     onClick={() =>
                       updateRow(cond.id, {
                         logic: cond.logic === 'AND' ? 'OR' : 'AND',
                       })
                     }
-                    className="w-12 h-6 rounded text-[11px] font-semibold cursor-pointer"
+                    className="w-[56px] shrink-0 whitespace-nowrap h-6 rounded text-[11px] font-semibold cursor-pointer"
                     style={{
                       background: 'var(--nv-accent-soft)',
                       color: 'var(--nv-accent)',
@@ -231,22 +235,35 @@ export const FilterWizard: React.FC<{
                 )}
 
                 <button
-                  title="切换左括号 ("
+                  type="button"
+                  data-testid={`filter-open-paren-${idx}`}
+                  title={
+                    (cond.openParens || 0) > 0
+                      ? '点击移除左括号 (（条件分组）'
+                      : '可选：点击添加左括号 (（用于 AND/OR 条件分组优先级）'
+                  }
                   onClick={() =>
                     updateRow(cond.id, {
                       openParens: (cond.openParens || 0) > 0 ? 0 : 1,
                     })
                   }
-                  className="w-6 h-6 rounded text-[11px] nv-mono cursor-pointer"
+                  className={`w-6 h-6 shrink-0 rounded text-[11.5px] nv-mono flex items-center justify-center cursor-pointer transition-all ${
+                    (cond.openParens || 0) > 0
+                      ? 'font-bold'
+                      : 'opacity-65 hover:opacity-100 hover:border-[var(--nv-accent)]'
+                  }`}
                   style={{
                     background:
+                      (cond.openParens || 0) > 0 ? 'var(--nv-accent-soft)' : 'transparent',
+                    color:
+                      (cond.openParens || 0) > 0 ? 'var(--nv-accent)' : 'var(--nv-text-muted)',
+                    border:
                       (cond.openParens || 0) > 0
-                        ? 'var(--nv-accent-soft)'
-                        : 'var(--nv-bg-surface)',
-                    border: '1px solid var(--nv-border)',
+                        ? '1px solid var(--nv-accent)'
+                        : '1px dashed var(--nv-border)',
                   }}
                 >
-                  {(cond.openParens || 0) > 0 ? '(' : '·'}
+                  (
                 </button>
 
                 <select
@@ -318,22 +335,35 @@ export const FilterWizard: React.FC<{
                 )}
 
                 <button
-                  title="切换右括号 )"
+                  type="button"
+                  data-testid={`filter-close-paren-${idx}`}
+                  title={
+                    (cond.closeParens || 0) > 0
+                      ? '点击移除右括号 )（条件分组）'
+                      : '可选：点击添加右括号 )（用于 AND/OR 条件分组优先级）'
+                  }
                   onClick={() =>
                     updateRow(cond.id, {
                       closeParens: (cond.closeParens || 0) > 0 ? 0 : 1,
                     })
                   }
-                  className="w-6 h-6 rounded text-[11px] nv-mono cursor-pointer"
+                  className={`w-6 h-6 shrink-0 rounded text-[11.5px] nv-mono flex items-center justify-center cursor-pointer transition-all ${
+                    (cond.closeParens || 0) > 0
+                      ? 'font-bold'
+                      : 'opacity-65 hover:opacity-100 hover:border-[var(--nv-accent)]'
+                  }`}
                   style={{
                     background:
+                      (cond.closeParens || 0) > 0 ? 'var(--nv-accent-soft)' : 'transparent',
+                    color:
+                      (cond.closeParens || 0) > 0 ? 'var(--nv-accent)' : 'var(--nv-text-muted)',
+                    border:
                       (cond.closeParens || 0) > 0
-                        ? 'var(--nv-accent-soft)'
-                        : 'var(--nv-bg-surface)',
-                    border: '1px solid var(--nv-border)',
+                        ? '1px solid var(--nv-accent)'
+                        : '1px dashed var(--nv-border)',
                   }}
                 >
-                  {(cond.closeParens || 0) > 0 ? ')' : '·'}
+                  )
                 </button>
 
                 <button

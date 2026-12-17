@@ -1,8 +1,146 @@
+import { execFileSync } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 
-const BASE_SIZE = 256;
+if (process.platform !== 'win32') {
+  console.log(
+    'Icon regeneration uses Windows System.Drawing; using pre-built build/icon.{png,ico,icns} and public/favicon.png.'
+  );
+  process.exit(0);
+}
+
+const rootDir = path.resolve(import.meta.dirname, '..');
+const buildDir = path.join(rootDir, 'build');
+const publicDir = path.join(rootDir, 'public');
+const srcPath = fs.existsSync(path.join(buildDir, 'icon-source.png'))
+  ? path.join(buildDir, 'icon-source.png')
+  : path.join(buildDir, 'icon-source.jpg');
+
+if (!fs.existsSync(srcPath)) {
+  console.error(`Missing source artwork at ${srcPath}`);
+  process.exit(1);
+}
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sqlgod-icons-'));
+
+const psScript = `
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+$srcPath = '${srcPath.replace(/'/g, "''")}'
+$outDir = '${tmpDir.replace(/'/g, "''")}'
+
+$srcImg = [System.Drawing.Image]::FromFile($srcPath)
+try {
+  $full = New-Object System.Drawing.Bitmap(1024, 1024, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+  try {
+    $gf = [System.Drawing.Graphics]::FromImage($full)
+    try {
+      $gf.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+      $gf.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+      $gf.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+      $gf.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+      $ia = New-Object System.Drawing.Imaging.ImageAttributes
+      try {
+        $ia.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+        $dest = New-Object System.Drawing.Rectangle(0, 0, 1024, 1024)
+        $gf.DrawImage($srcImg, $dest, 0, 0, $srcImg.Width, $srcImg.Height, [System.Drawing.GraphicsUnit]::Pixel, $ia)
+      } finally {
+        $ia.Dispose()
+      }
+    } finally {
+      $gf.Dispose()
+    }
+
+    $masked = New-Object System.Drawing.Bitmap(1024, 1024, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    try {
+      $gm = [System.Drawing.Graphics]::FromImage($masked)
+      try {
+        $gm.Clear([System.Drawing.Color]::Transparent)
+        $gm.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $gm.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+        $gm.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $gp = New-Object System.Drawing.Drawing2D.GraphicsPath
+        try {
+          $ins = 40; $w = 944; $d = 432
+          $gp.AddArc($ins, $ins, $d, $d, 180, 90)
+          $gp.AddArc($ins + $w - $d, $ins, $d, $d, 270, 90)
+          $gp.AddArc($ins + $w - $d, $ins + $w - $d, $d, $d, 0, 90)
+          $gp.AddArc($ins, $ins + $w - $d, $d, $d, 90, 90)
+          $gp.CloseFigure()
+          $brush = New-Object System.Drawing.TextureBrush($full)
+          try {
+            $gm.FillPath($brush, $gp)
+          } finally {
+            $brush.Dispose()
+          }
+        } finally {
+          $gp.Dispose()
+        }
+      } finally {
+        $gm.Dispose()
+      }
+
+      foreach ($sz in @(16, 24, 32, 48, 64, 128, 256, 512, 1024)) {
+        $pngOut = Join-Path $outDir ("$sz.png")
+        $targetBmp = $null
+        $ownsTarget = $false
+        if ($sz -eq 1024) {
+          $targetBmp = $masked
+        } else {
+          $targetBmp = New-Object System.Drawing.Bitmap($sz, $sz, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+          $ownsTarget = $true
+          $gb = [System.Drawing.Graphics]::FromImage($targetBmp)
+          try {
+            $gb.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $gb.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+            $gb.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+            $gb.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+            $ia2 = New-Object System.Drawing.Imaging.ImageAttributes
+            try {
+              $ia2.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+              $gb.DrawImage($masked, (New-Object System.Drawing.Rectangle(0, 0, $sz, $sz)), 0, 0, 1024, 1024, [System.Drawing.GraphicsUnit]::Pixel, $ia2)
+            } finally {
+              $ia2.Dispose()
+            }
+          } finally {
+            $gb.Dispose()
+          }
+        }
+
+        try {
+          $targetBmp.Save($pngOut, [System.Drawing.Imaging.ImageFormat]::Png)
+          $rect = New-Object System.Drawing.Rectangle(0, 0, $sz, $sz)
+          $data = $targetBmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+          try {
+            $stride = [Math]::Abs($data.Stride)
+            $rowBytes = $sz * 4
+            $outBytes = New-Object byte[] ($rowBytes * $sz)
+            $tmpRow = New-Object byte[] $rowBytes
+            for ($y = 0; $y -lt $sz; $y++) {
+              $srcPtr = [IntPtr]::Add($data.Scan0, $y * $data.Stride)
+              [System.Runtime.InteropServices.Marshal]::Copy($srcPtr, $tmpRow, 0, $rowBytes)
+              [System.Buffer]::BlockCopy($tmpRow, 0, $outBytes, $y * $rowBytes, $rowBytes)
+            }
+            [System.IO.File]::WriteAllBytes((Join-Path $outDir ("$sz.bgra")), $outBytes)
+          } finally {
+            $targetBmp.UnlockBits($data)
+          }
+        } finally {
+          if ($ownsTarget) { $targetBmp.Dispose() }
+        }
+      }
+    } finally {
+      $masked.Dispose()
+    }
+  } finally {
+    $full.Dispose()
+  }
+} finally {
+  $srcImg.Dispose()
+}
+`;
 
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
@@ -30,136 +168,98 @@ function makeChunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crcBuf]);
 }
 
-function blendPixel(pixels, size, x, y, r, g, b, a) {
-  if (x < 0 || x >= size || y < 0 || y >= size || a <= 0) return;
-  const idx = (y * size + x) * 4;
-  const alpha = Math.min(1, a / 255);
-  const inv = 1 - alpha;
-  pixels[idx] = Math.round(r * alpha + pixels[idx] * inv);
-  pixels[idx + 1] = Math.round(g * alpha + pixels[idx + 1] * inv);
-  pixels[idx + 2] = Math.round(b * alpha + pixels[idx + 2] * inv);
-  pixels[idx + 3] = Math.min(255, Math.round(a + pixels[idx + 3] * inv));
-}
-
-function insideRoundedRect(px, py, x, y, w, h, rad) {
-  const cx = Math.max(x + rad, Math.min(x + w - rad, px));
-  const cy = Math.max(y + rad, Math.min(y + h - rad, py));
-  const dx = px - cx;
-  const dy = py - cy;
-  return dx * dx + dy * dy <= rad * rad;
-}
-
-function distToSegment(px, py, x1, y1, x2, y2) {
-  const vx = x2 - x1;
-  const vy = y2 - y1;
-  const wx = px - x1;
-  const wy = py - y1;
-  const c1 = vx * wx + vy * wy;
-  if (c1 <= 0) return Math.hypot(px - x1, py - y1);
-  const c2 = vx * vx + vy * vy;
-  if (c2 <= c1) return Math.hypot(px - x2, py - y2);
-  const t = c1 / c2;
-  return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
-}
-
-function sampleCubicBezier(p0, p1, p2, p3, steps) {
-  const pts = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const mt = 1 - t;
-    const x =
-      mt * mt * mt * p0[0] +
-      3 * mt * mt * t * p1[0] +
-      3 * mt * t * t * p2[0] +
-      t * t * t * p3[0];
-    const y =
-      mt * mt * mt * p0[1] +
-      3 * mt * mt * t * p1[1] +
-      3 * mt * t * t * p2[1] +
-      t * t * t * p3[1];
-    pts.push([x, y]);
-  }
-  return pts;
-}
-
-const sCurvePoints = [
-  ...sampleCubicBezier([166, 90], [156, 66], [86, 66], [86, 98], 72),
-  ...sampleCubicBezier([86, 98], [86, 124], [170, 132], [170, 158], 72).slice(1),
-  ...sampleCubicBezier([170, 158], [170, 190], [100, 190], [90, 166], 72).slice(1),
-];
-
-function distToPolyline(px, py, pts) {
-  let min = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const d = distToSegment(px, py, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]);
-    if (d < min) min = d;
-  }
-  return min;
-}
-
-function renderIconPng(size) {
-  const pixels = Buffer.alloc(size * size * 4);
-  const s = size / BASE_SIZE;
-  const feather = Math.max(0.75, 1.5 / s);
-
+// Re-encode BGRA pixels using Sub PNG filter + level 9 deflate for tighter size
+function encodeTightPngFromBgra(size, bgraTopDown) {
+  const stride = size * 4;
+  const raw = Buffer.alloc(size * (1 + stride));
   for (let y = 0; y < size; y++) {
-    const uy = (y + 0.5) / s;
+    const srcOff = y * stride;
+    const dstOff = y * (1 + stride);
+    raw[dstOff] = 1; // Sub filter
     for (let x = 0; x < size; x++) {
-      const ux = (x + 0.5) / s;
-      if (!insideRoundedRect(ux, uy, 10, 10, 236, 236, 48)) continue;
-
-      const t = (ux + uy) / (BASE_SIZE * 2);
-      // SQLGod blue-to-emerald gradient
-      const r = Math.round(35 * (1 - t) + 16 * t);
-      const g = Math.round(115 * (1 - t) + 185 * t);
-      const b = Math.round(220 * (1 - t) + 135 * t);
-      blendPixel(pixels, size, x, y, r, g, b, 255);
-
-      // Subtle database cylinder highlight rings at bottom-right
-      const dy = (uy - 188) / 14;
-      const dx = (ux - 178) / 42;
-      const ring = Math.abs(dx * dx + dy * dy - 1);
-      if (ring < 0.16 && ux > 130 && uy > 165) {
-        blendPixel(pixels, size, x, y, 255, 255, 255, 45);
-      }
-
-      // Crisp white 'S' monogram
-      if (ux >= 64 && ux <= 192 && uy >= 48 && uy <= 208) {
-        const dMin = distToPolyline(ux, uy, sCurvePoints);
-        if (dMin <= 14.5) {
-          const aa =
-            dMin <= 14.5 - feather
-              ? 255
-              : Math.round(255 * Math.max(0, 1 - (dMin - (14.5 - feather)) / feather));
-          blendPixel(pixels, size, x, y, 255, 255, 255, aa);
-        }
-      }
+      const p = srcOff + x * 4;
+      const b = bgraTopDown[p];
+      const g = bgraTopDown[p + 1];
+      const r = bgraTopDown[p + 2];
+      const a = bgraTopDown[p + 3];
+      const lb = x > 0 ? bgraTopDown[p - 4] : 0;
+      const lg = x > 0 ? bgraTopDown[p - 3] : 0;
+      const lr = x > 0 ? bgraTopDown[p - 2] : 0;
+      const la = x > 0 ? bgraTopDown[p - 1] : 0;
+      const out = dstOff + 1 + x * 4;
+      raw[out] = (r - lr) & 0xff;
+      raw[out + 1] = (g - lg) & 0xff;
+      raw[out + 2] = (b - lb) & 0xff;
+      raw[out + 3] = (a - la) & 0xff;
     }
   }
-
-  const rawRows = Buffer.alloc(size * (1 + size * 4));
-  for (let y = 0; y < size; y++) {
-    const rowStart = y * (1 + size * 4);
-    rawRows[rowStart] = 0; // filter None
-    pixels.copy(rawRows, rowStart + 1, y * size * 4, (y + 1) * size * 4);
-  }
-
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0);
   ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const idat = zlib.deflateSync(rawRows, { level: 9 });
+  ihdr[8] = 8;
+  ihdr[9] = 6;
+  const idat = zlib.deflateSync(raw, { level: 9 });
   return Buffer.concat([
     Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
     makeChunk('IHDR', ihdr),
     makeChunk('IDAT', idat),
     makeChunk('IEND', Buffer.alloc(0)),
   ]);
+}
+
+function buildBmpDibEntry(size, bgraTopDown) {
+  const rowBytes = size * 4;
+  const xorBuf = Buffer.alloc(rowBytes * size);
+  const andStride = Math.ceil(size / 32) * 4;
+  const andBuf = Buffer.alloc(andStride * size);
+
+  for (let y = 0; y < size; y++) {
+    const srcRow = (size - 1 - y) * rowBytes; // bottom-up in BMP
+    bgraTopDown.copy(xorBuf, y * rowBytes, srcRow, srcRow + rowBytes);
+    for (let x = 0; x < size; x++) {
+      const alpha = bgraTopDown[srcRow + x * 4 + 3];
+      if (alpha === 0) {
+        const byteIdx = y * andStride + (x >> 3);
+        andBuf[byteIdx] |= 0x80 >> (x & 7);
+      }
+    }
+  }
+
+  const header = Buffer.alloc(40);
+  header.writeUInt32LE(40, 0); // biSize
+  header.writeInt32LE(size, 4); // biWidth
+  header.writeInt32LE(size * 2, 8); // biHeight (XOR + AND)
+  header.writeUInt16LE(1, 12); // biPlanes
+  header.writeUInt16LE(32, 14); // biBitCount
+  header.writeUInt32LE(0, 16); // biCompression = BI_RGB
+  header.writeUInt32LE(xorBuf.length + andBuf.length, 20); // biSizeImage
+  return Buffer.concat([header, xorBuf, andBuf]);
+}
+
+function buildIco(entries) {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+
+  let offset = 6 + entries.length * 16;
+  const dir = [];
+  const bodies = [];
+  for (const [size, data] of entries) {
+    const entry = Buffer.alloc(16);
+    entry[0] = size >= 256 ? 0 : size;
+    entry[1] = size >= 256 ? 0 : size;
+    entry[2] = 0;
+    entry[3] = 0;
+    entry.writeUInt16LE(1, 4);
+    entry.writeUInt16LE(32, 6);
+    entry.writeUInt32LE(data.length, 8);
+    entry.writeUInt32LE(offset, 12);
+    dir.push(entry);
+    bodies.push(data);
+    offset += data.length;
+  }
+  return Buffer.concat([header, ...dir, ...bodies]);
 }
 
 function buildIcns(entries) {
@@ -176,38 +276,53 @@ function buildIcns(entries) {
   return Buffer.concat([fileHeader, ...chunks]);
 }
 
-const png128 = renderIconPng(128);
-const png256 = renderIconPng(256);
-const png512 = renderIconPng(512);
-const png1024 = renderIconPng(1024);
+try {
+  const encodedCmd = Buffer.from(psScript, 'utf16le').toString('base64');
+  execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedCmd], {
+    stdio: 'inherit',
+  });
 
-// Build standard ICO wrapping the 256x256 PNG (Windows Vista/7/10/11 standard)
-const icoHeader = Buffer.alloc(6);
-icoHeader.writeUInt16LE(0, 0); // reserved
-icoHeader.writeUInt16LE(1, 2); // icon type
-icoHeader.writeUInt16LE(1, 4); // 1 image
+  const pngBySize = {};
+  const bgraBySize = {};
+  for (const sz of [16, 24, 32, 48, 64, 128, 256, 512, 1024]) {
+    const rawBgra = fs.readFileSync(path.join(tmpDir, `${sz}.bgra`));
+    const psPng = fs.readFileSync(path.join(tmpDir, `${sz}.png`));
+    const tightPng = encodeTightPngFromBgra(sz, rawBgra);
+    bgraBySize[sz] = rawBgra;
+    pngBySize[sz] = tightPng.length <= psPng.length ? tightPng : psPng;
+  }
 
-const dirEntry = Buffer.alloc(16);
-dirEntry[0] = 0; // 0 means 256px
-dirEntry[1] = 0; // 0 means 256px
-dirEntry[2] = 0;
-dirEntry[3] = 0;
-dirEntry.writeUInt16LE(1, 4); // planes
-dirEntry.writeUInt16LE(32, 6); // bpp
-dirEntry.writeUInt32LE(png256.length, 8);
-dirEntry.writeUInt32LE(22, 12); // offset = 6 + 16
+  const icoBuf = buildIco([
+    [16, buildBmpDibEntry(16, bgraBySize[16])],
+    [24, buildBmpDibEntry(24, bgraBySize[24])],
+    [32, buildBmpDibEntry(32, bgraBySize[32])],
+    [48, buildBmpDibEntry(48, bgraBySize[48])],
+    [64, buildBmpDibEntry(64, bgraBySize[64])],
+    [128, buildBmpDibEntry(128, bgraBySize[128])],
+    [256, pngBySize[256]],
+  ]);
 
-const icoBuf = Buffer.concat([icoHeader, dirEntry, png256]);
-const icnsBuf = buildIcns([
-  ['ic07', png128],
-  ['ic08', png256],
-  ['ic09', png512],
-  ['ic10', png1024],
-]);
+  const icnsEntries = [
+    ['ic07', pngBySize[128]],
+    ['ic08', pngBySize[256]],
+    ['ic09', pngBySize[512]],
+  ];
+  // Include 1024px ic10 only if total .icns stays well under 1 MB for Git hygiene; otherwise 512px ic09 covers Retina cleanly
+  const with1024 = buildIcns([...icnsEntries, ['ic10', pngBySize[1024]]]);
+  const icnsBuf = with1024.length < 950 * 1024 ? with1024 : buildIcns(icnsEntries);
 
-const outDir = path.resolve('build');
-fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(path.join(outDir, 'icon.png'), png1024);
-fs.writeFileSync(path.join(outDir, 'icon.ico'), icoBuf);
-fs.writeFileSync(path.join(outDir, 'icon.icns'), icnsBuf);
-console.log('Generated build/icon.png (1024x1024), build/icon.ico, and build/icon.icns successfully');
+  const mainPng = pngBySize[1024].length < 950 * 1024 ? pngBySize[1024] : pngBySize[512];
+
+  fs.mkdirSync(buildDir, { recursive: true });
+  fs.mkdirSync(publicDir, { recursive: true });
+  fs.writeFileSync(path.join(buildDir, 'icon.png'), mainPng);
+  fs.writeFileSync(path.join(buildDir, 'icon.ico'), icoBuf);
+  fs.writeFileSync(path.join(buildDir, 'icon.icns'), icnsBuf);
+  fs.writeFileSync(path.join(publicDir, 'favicon.png'), pngBySize[128]);
+
+  console.log(
+    `Generated icons: build/icon.png (${mainPng.length} B), build/icon.ico (${icoBuf.length} B), build/icon.icns (${icnsBuf.length} B), public/favicon.png (${pngBySize[128].length} B)`
+  );
+} finally {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}

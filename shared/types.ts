@@ -7,7 +7,16 @@ export type DatabaseEngine =
   | 'oracle'
   | 'mongodb'
   | 'redis'
-  | 'elasticsearch';
+  | 'elasticsearch'
+  | 'dm'
+  | 'kingbase'
+  | 'opengauss'
+  | 'gaussdb'
+  | 'oceanbase'
+  | 'oceanbase_oracle'
+  | 'tidb'
+  | 'polardb'
+  | 'doris';
 
 export type ConnectionColor =
   | 'none'

@@ -1,3 +1,4 @@
+import { isOracleFamily, isPostgresFamily } from '../../shared/engines';
 import type {
   DatabaseEngine,
   FilterCondition,
@@ -35,16 +36,10 @@ function coerceScalarForSql(raw?: string): unknown {
 }
 
 function buildPlaceholder(engine: DatabaseEngine, index1Based: number): string {
-  switch (engine) {
-    case 'postgres':
-      return `$${index1Based}`;
-    case 'mssql':
-      return `@p${index1Based}`;
-    case 'oracle':
-      return `:p${index1Based}`;
-    default:
-      return '?';
-  }
+  if (isPostgresFamily(engine)) return `$${index1Based}`;
+  if (engine === 'mssql') return `@p${index1Based}`;
+  if (isOracleFamily(engine)) return `:p${index1Based}`;
+  return '?';
 }
 
 export function compileSqlFilter(
@@ -91,7 +86,7 @@ export function compileSqlFilter(
       case 'contains': {
         const pattern = `%${escapeLikePattern(rawVal)}%`;
         const { ph, lit } = pushParam(pattern);
-        const likeOp = engine === 'postgres' ? 'ILIKE' : 'LIKE';
+        const likeOp = isPostgresFamily(engine) ? 'ILIKE' : 'LIKE';
         paramPart = `${qField} ${likeOp} ${ph} ESCAPE '!'`;
         previewPart = `${qField} ${likeOp} ${lit} ESCAPE '!'`;
         break;
@@ -99,7 +94,7 @@ export function compileSqlFilter(
       case 'not_contains': {
         const pattern = `%${escapeLikePattern(rawVal)}%`;
         const { ph, lit } = pushParam(pattern);
-        const likeOp = engine === 'postgres' ? 'NOT ILIKE' : 'NOT LIKE';
+        const likeOp = isPostgresFamily(engine) ? 'NOT ILIKE' : 'NOT LIKE';
         paramPart = `(${qField} ${likeOp} ${ph} ESCAPE '!' OR ${qField} IS NULL)`;
         previewPart = `(${qField} ${likeOp} ${lit} ESCAPE '!' OR ${qField} IS NULL)`;
         break;
@@ -107,7 +102,7 @@ export function compileSqlFilter(
       case 'starts_with': {
         const pattern = `${escapeLikePattern(rawVal)}%`;
         const { ph, lit } = pushParam(pattern);
-        const likeOp = engine === 'postgres' ? 'ILIKE' : 'LIKE';
+        const likeOp = isPostgresFamily(engine) ? 'ILIKE' : 'LIKE';
         paramPart = `${qField} ${likeOp} ${ph} ESCAPE '!'`;
         previewPart = `${qField} ${likeOp} ${lit} ESCAPE '!'`;
         break;
@@ -115,7 +110,7 @@ export function compileSqlFilter(
       case 'not_starts_with': {
         const pattern = `${escapeLikePattern(rawVal)}%`;
         const { ph, lit } = pushParam(pattern);
-        const likeOp = engine === 'postgres' ? 'NOT ILIKE' : 'NOT LIKE';
+        const likeOp = isPostgresFamily(engine) ? 'NOT ILIKE' : 'NOT LIKE';
         paramPart = `${qField} ${likeOp} ${ph} ESCAPE '!'`;
         previewPart = `${qField} ${likeOp} ${lit} ESCAPE '!'`;
         break;
@@ -123,7 +118,7 @@ export function compileSqlFilter(
       case 'ends_with': {
         const pattern = `%${escapeLikePattern(rawVal)}`;
         const { ph, lit } = pushParam(pattern);
-        const likeOp = engine === 'postgres' ? 'ILIKE' : 'LIKE';
+        const likeOp = isPostgresFamily(engine) ? 'ILIKE' : 'LIKE';
         paramPart = `${qField} ${likeOp} ${ph} ESCAPE '!'`;
         previewPart = `${qField} ${likeOp} ${lit} ESCAPE '!'`;
         break;
@@ -131,7 +126,7 @@ export function compileSqlFilter(
       case 'not_ends_with': {
         const pattern = `%${escapeLikePattern(rawVal)}`;
         const { ph, lit } = pushParam(pattern);
-        const likeOp = engine === 'postgres' ? 'NOT ILIKE' : 'NOT LIKE';
+        const likeOp = isPostgresFamily(engine) ? 'NOT ILIKE' : 'NOT LIKE';
         paramPart = `${qField} ${likeOp} ${ph} ESCAPE '!'`;
         previewPart = `${qField} ${likeOp} ${lit} ESCAPE '!'`;
         break;
@@ -147,7 +142,7 @@ export function compileSqlFilter(
         break;
       }
       case 'is_empty': {
-        if (engine === 'oracle') {
+        if (isOracleFamily(engine)) {
           paramPart = `${qField} IS NULL`;
           previewPart = `${qField} IS NULL`;
         } else {
@@ -157,7 +152,7 @@ export function compileSqlFilter(
         break;
       }
       case 'is_not_empty': {
-        if (engine === 'oracle') {
+        if (isOracleFamily(engine)) {
           paramPart = `${qField} IS NOT NULL`;
           previewPart = `${qField} IS NOT NULL`;
         } else {

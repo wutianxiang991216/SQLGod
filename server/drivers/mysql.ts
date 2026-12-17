@@ -1,8 +1,10 @@
 import fs from 'fs';
 import mysql from 'mysql2/promise';
+import { getEngineDefaults, isMysqlFamily } from '../../shared/engines';
 import type {
   ColumnInfo,
   ConnectionConfig,
+  DatabaseEngine,
   DatabaseInfo,
   DatabaseSummary,
   ExplainResult,
@@ -31,18 +33,18 @@ import { createSshTunnel, type SshTunnelHandle } from './sshTunnel';
 import type { DatabaseDriver } from './types';
 
 export class MysqlDriver implements DatabaseDriver {
-  readonly engine: 'mysql' | 'mariadb';
+  readonly engine: DatabaseEngine;
   private pool: mysql.Pool | null = null;
   private tunnel: SshTunnelHandle | null = null;
 
   constructor(private readonly config: ConnectionConfig) {
-    this.engine = config.engine === 'mariadb' ? 'mariadb' : 'mysql';
+    this.engine = isMysqlFamily(config.engine) ? config.engine : 'mysql';
   }
 
   async connect(): Promise<void> {
     if (this.pool) return;
     let host = this.config.host || '127.0.0.1';
-    let port = this.config.port || 3306;
+    let port = this.config.port || getEngineDefaults(this.engine).port || 3306;
 
     if (this.config.ssh?.enabled) {
       this.tunnel = await createSshTunnel(this.config.ssh, host, port);
@@ -121,9 +123,9 @@ export class MysqlDriver implements DatabaseDriver {
 
   async createDatabase(name: string): Promise<void> {
     await this.connect();
-    await this.ensurePool().query(
-      `CREATE DATABASE ${quoteIdent(this.engine, name)} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
-    );
+    const charsetClause =
+      this.engine === 'doris' ? '' : ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci';
+    await this.ensurePool().query(`CREATE DATABASE ${quoteIdent(this.engine, name)}${charsetClause}`);
   }
 
   async getDatabaseSummary(database: string): Promise<DatabaseSummary> {
@@ -157,47 +159,62 @@ export class MysqlDriver implements DatabaseDriver {
         updatedAt: t.updatedAt ? String(t.updatedAt) : undefined,
       }));
 
-    const [viewRows] = await pool.query<mysql.RowDataPacket[]>(
-      `SELECT TABLE_NAME AS name, VIEW_DEFINITION AS def
-       FROM information_schema.VIEWS
-       WHERE TABLE_SCHEMA = ?
-       ORDER BY TABLE_NAME`,
-      [database]
-    );
-    const views: ViewInfo[] = viewRows.map((v) => ({
-      name: String(v.name),
-      definition: v.def ? String(v.def) : undefined,
-    }));
+    let views: ViewInfo[] = [];
+    try {
+      const [viewRows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT TABLE_NAME AS name, VIEW_DEFINITION AS def
+         FROM information_schema.VIEWS
+         WHERE TABLE_SCHEMA = ?
+         ORDER BY TABLE_NAME`,
+        [database]
+      );
+      views = viewRows.map((v) => ({
+        name: String(v.name),
+        definition: v.def ? String(v.def) : undefined,
+      }));
+    } catch {
+      views = [];
+    }
 
-    const [routineRows] = await pool.query<mysql.RowDataPacket[]>(
-      `SELECT ROUTINE_NAME AS name, ROUTINE_TYPE AS type, DTD_IDENTIFIER AS returnType, ROUTINE_DEFINITION AS def
-       FROM information_schema.ROUTINES
-       WHERE ROUTINE_SCHEMA = ?
-       ORDER BY ROUTINE_NAME`,
-      [database]
-    );
-    const functions: FunctionInfo[] = routineRows.map((r) => ({
-      name: String(r.name),
-      type: String(r.type || 'FUNCTION'),
-      returnType: r.returnType ? String(r.returnType) : undefined,
-      definition: r.def ? String(r.def) : undefined,
-    }));
+    let functions: FunctionInfo[] = [];
+    try {
+      const [routineRows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT ROUTINE_NAME AS name, ROUTINE_TYPE AS type, DTD_IDENTIFIER AS returnType, ROUTINE_DEFINITION AS def
+         FROM information_schema.ROUTINES
+         WHERE ROUTINE_SCHEMA = ?
+         ORDER BY ROUTINE_NAME`,
+        [database]
+      );
+      functions = routineRows.map((r) => ({
+        name: String(r.name),
+        type: String(r.type || 'FUNCTION'),
+        returnType: r.returnType ? String(r.returnType) : undefined,
+        definition: r.def ? String(r.def) : undefined,
+      }));
+    } catch {
+      functions = [];
+    }
 
-    const [trigRows] = await pool.query<mysql.RowDataPacket[]>(
-      `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event,
-              EVENT_OBJECT_TABLE AS tableName, ACTION_STATEMENT AS stmt
-       FROM information_schema.TRIGGERS
-       WHERE TRIGGER_SCHEMA = ?
-       ORDER BY TRIGGER_NAME`,
-      [database]
-    );
-    const triggers: TriggerInfo[] = trigRows.map((tr) => ({
-      name: String(tr.name),
-      timing: String(tr.timing),
-      event: String(tr.event),
-      tableName: String(tr.tableName),
-      statement: String(tr.stmt || ''),
-    }));
+    let triggers: TriggerInfo[] = [];
+    try {
+      const [trigRows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event,
+                EVENT_OBJECT_TABLE AS tableName, ACTION_STATEMENT AS stmt
+         FROM information_schema.TRIGGERS
+         WHERE TRIGGER_SCHEMA = ?
+         ORDER BY TRIGGER_NAME`,
+        [database]
+      );
+      triggers = trigRows.map((tr) => ({
+        name: String(tr.name),
+        timing: String(tr.timing),
+        event: String(tr.event),
+        tableName: String(tr.tableName),
+        statement: String(tr.stmt || ''),
+      }));
+    } catch {
+      triggers = [];
+    }
 
     return { database, tables, views, functions, triggers };
   }
@@ -247,61 +264,69 @@ export class MysqlDriver implements DatabaseDriver {
       };
     });
 
-    const [statRows] = await pool.query<mysql.RowDataPacket[]>(
-      `SELECT INDEX_NAME, COLUMN_NAME, NON_UNIQUE, INDEX_TYPE, INDEX_COMMENT, SEQ_IN_INDEX
-       FROM information_schema.STATISTICS
-       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
-       ORDER BY INDEX_NAME, SEQ_IN_INDEX`,
-      [database, table]
-    );
-
     const idxMap = new Map<string, IndexInfo>();
-    for (const r of statRows) {
-      const name = String(r.INDEX_NAME);
-      const existing = idxMap.get(name);
-      if (existing) {
-        existing.columns.push(String(r.COLUMN_NAME));
-      } else {
-        idxMap.set(name, {
-          name,
-          columns: [String(r.COLUMN_NAME)],
-          unique: Number(r.NON_UNIQUE) === 0,
-          primary: name === 'PRIMARY',
-          type: r.INDEX_TYPE ? String(r.INDEX_TYPE) : 'BTREE',
-          comment: r.INDEX_COMMENT ? String(r.INDEX_COMMENT) : undefined,
-        });
+    try {
+      const [statRows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT INDEX_NAME, COLUMN_NAME, NON_UNIQUE, INDEX_TYPE, INDEX_COMMENT, SEQ_IN_INDEX
+         FROM information_schema.STATISTICS
+         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+         ORDER BY INDEX_NAME, SEQ_IN_INDEX`,
+        [database, table]
+      );
+
+      for (const r of statRows) {
+        const name = String(r.INDEX_NAME);
+        const existing = idxMap.get(name);
+        if (existing) {
+          existing.columns.push(String(r.COLUMN_NAME));
+        } else {
+          idxMap.set(name, {
+            name,
+            columns: [String(r.COLUMN_NAME)],
+            unique: Number(r.NON_UNIQUE) === 0,
+            primary: name === 'PRIMARY',
+            type: r.INDEX_TYPE ? String(r.INDEX_TYPE) : 'BTREE',
+            comment: r.INDEX_COMMENT ? String(r.INDEX_COMMENT) : undefined,
+          });
+        }
       }
+    } catch {
+      // Doris / compatible engines may omit STATISTICS
     }
 
-    const [fkRows] = await pool.query<mysql.RowDataPacket[]>(
-      `SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_NAME,
-              k.REFERENCED_COLUMN_NAME, rc.DELETE_RULE, rc.UPDATE_RULE
-       FROM information_schema.KEY_COLUMN_USAGE k
-       LEFT JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
-         ON rc.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
-         AND rc.CONSTRAINT_NAME = k.CONSTRAINT_NAME
-       WHERE k.TABLE_SCHEMA = ? AND k.TABLE_NAME = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL
-       ORDER BY k.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
-      [database, table]
-    );
-
     const fkMap = new Map<string, ForeignKeyInfo>();
-    for (const r of fkRows) {
-      const name = String(r.CONSTRAINT_NAME);
-      const existing = fkMap.get(name);
-      if (existing) {
-        existing.columns.push(String(r.COLUMN_NAME));
-        existing.referencedColumns.push(String(r.REFERENCED_COLUMN_NAME));
-      } else {
-        fkMap.set(name, {
-          name,
-          columns: [String(r.COLUMN_NAME)],
-          referencedTable: String(r.REFERENCED_TABLE_NAME),
-          referencedColumns: [String(r.REFERENCED_COLUMN_NAME)],
-          onDelete: r.DELETE_RULE ? String(r.DELETE_RULE) : undefined,
-          onUpdate: r.UPDATE_RULE ? String(r.UPDATE_RULE) : undefined,
-        });
+    try {
+      const [fkRows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT k.CONSTRAINT_NAME, k.COLUMN_NAME, k.REFERENCED_TABLE_NAME,
+                k.REFERENCED_COLUMN_NAME, rc.DELETE_RULE, rc.UPDATE_RULE
+         FROM information_schema.KEY_COLUMN_USAGE k
+         LEFT JOIN information_schema.REFERENTIAL_CONSTRAINTS rc
+           ON rc.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA
+           AND rc.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+         WHERE k.TABLE_SCHEMA = ? AND k.TABLE_NAME = ? AND k.REFERENCED_TABLE_NAME IS NOT NULL
+         ORDER BY k.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+        [database, table]
+      );
+
+      for (const r of fkRows) {
+        const name = String(r.CONSTRAINT_NAME);
+        const existing = fkMap.get(name);
+        if (existing) {
+          existing.columns.push(String(r.COLUMN_NAME));
+          existing.referencedColumns.push(String(r.REFERENCED_COLUMN_NAME));
+        } else {
+          fkMap.set(name, {
+            name,
+            columns: [String(r.COLUMN_NAME)],
+            referencedTable: String(r.REFERENCED_TABLE_NAME),
+            referencedColumns: [String(r.REFERENCED_COLUMN_NAME)],
+            onDelete: r.DELETE_RULE ? String(r.DELETE_RULE) : undefined,
+            onUpdate: r.UPDATE_RULE ? String(r.UPDATE_RULE) : undefined,
+          });
+        }
       }
+    } catch {
+      // Some engines do not populate foreign key metadata
     }
 
     let ddl = '';
@@ -314,13 +339,19 @@ export class MysqlDriver implements DatabaseDriver {
       ddl = '';
     }
 
-    const [trigRows] = await pool.query<mysql.RowDataPacket[]>(
-      `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event,
-              ACTION_STATEMENT AS stmt
-       FROM information_schema.TRIGGERS
-       WHERE TRIGGER_SCHEMA = ? AND EVENT_OBJECT_TABLE = ?`,
-      [database, table]
-    );
+    let trigRows: mysql.RowDataPacket[] = [];
+    try {
+      const [rows] = await pool.query<mysql.RowDataPacket[]>(
+        `SELECT TRIGGER_NAME AS name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event,
+                ACTION_STATEMENT AS stmt
+         FROM information_schema.TRIGGERS
+         WHERE TRIGGER_SCHEMA = ? AND EVENT_OBJECT_TABLE = ?`,
+        [database, table]
+      );
+      trigRows = rows;
+    } catch {
+      trigRows = [];
+    }
 
     return {
       tableName: table,

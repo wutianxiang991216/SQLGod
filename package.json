@@ -1,8 +1,10 @@
 {
   "name": "sqlgod",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "SQLGod — multi-engine database management, visual filter, data comparison, and structure sync desktop studio",
+  "homepage": "https://github.com/wutianxiang991216/SQLGod",
+  "author": "SQLGod Maintainers <wutianxiang991216@users.noreply.github.com>",
   "main": "dist-electron/electron/main.js",
   "scripts": {
     "dev:server": "tsx watch server/index.ts",
@@ -15,6 +17,7 @@
     "start": "npm run build && electron dist-electron/electron/main.js",
     "package:win": "npm run build && electron-builder --win",
     "package:mac": "npm run build && electron-builder --mac",
+    "package:linux": "npm run build && electron-builder --linux",
     "package:lite": "npm run build && node scripts/build-lite-launcher.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "vitest run"
@@ -35,6 +38,7 @@
       "dist/**/*",
       "dist-electron/**/*",
       "build/**/*",
+      "!build/icon-source.*",
       "package.json",
       "!**/*.map",
       "!node_modules/oracledb/build/Release/**",
@@ -67,13 +71,16 @@
         }
       ],
       "icon": "build/icon.ico",
-      "signAndEditExecutable": false
+      "signExecutable": false
     },
     "portable": {
       "artifactName": "SQLGod-${version}-Portable.${ext}"
     },
     "nsis": {
       "artifactName": "SQLGod-Setup-${version}.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "language": "2052",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -105,12 +112,49 @@
     "dmg": {
       "title": "SQLGod ${version}",
       "artifactName": "SQLGod-${version}-mac-${arch}.${ext}"
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Development",
+      "executableName": "sqlgod",
+      "maintainer": "SQLGod Maintainers <wutianxiang991216@users.noreply.github.com>",
+      "vendor": "SQLGod",
+      "synopsis": "Multi-engine database management desktop studio",
+      "desktop": {
+        "entry": {
+          "Name": "SQLGod",
+          "StartupWMClass": "SQLGod",
+          "Comment": "Multi-engine database management desktop studio"
+        }
+      },
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "rpm",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SQLGod-${version}-linux-${arch}.${ext}"
     }
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",
     "@tanstack/react-virtual": "^3.14.34",
     "cors": "^2.8.6",
+    "dmdb": "^1.0.52452",
     "echarts": "^6.1.0",
     "express": "^5.3.0",
     "ioredis": "^6.1.1",

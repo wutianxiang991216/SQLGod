@@ -11,7 +11,11 @@ release-*/
 *.dmg
 *.pkg
 *.7z
+*.AppImage
+*.deb
+*.rpm
 *.blockmap
+release-notes.md
 *.yml
 !/.github/**/*.yml
 

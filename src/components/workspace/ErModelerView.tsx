@@ -766,6 +766,13 @@ export const ErModelerView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
                   <option value="postgres">PostgreSQL</option>
                   <option value="mssql">SQL Server</option>
                   <option value="oracle">Oracle</option>
+                  <option value="dm">达梦 (DM8)</option>
+                  <option value="kingbase">人大金仓</option>
+                  <option value="opengauss">openGauss</option>
+                  <option value="gaussdb">GaussDB</option>
+                  <option value="oceanbase">OceanBase</option>
+                  <option value="tidb">TiDB</option>
+                  <option value="polardb">PolarDB</option>
                 </select>
                 <button onClick={() => setForwardSql(null)} className="nv-btn h-6">
                   关闭

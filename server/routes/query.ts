@@ -9,6 +9,7 @@ function getSqlFormatter() {
   }
   return _formatSql!;
 }
+import { isDmEngine, isMysqlFamily, isOracleFamily, isPostgresFamily } from '../../shared/engines';
 import type { DatabaseEngine } from '../../shared/types';
 import { connectionManager } from '../drivers/connectionManager';
 import {
@@ -32,22 +33,14 @@ export const queryRouter = Router();
 function toSqlFormatterDialect(
   engine?: DatabaseEngine
 ): 'sql' | 'mysql' | 'mariadb' | 'postgresql' | 'sqlite' | 'tsql' | 'plsql' {
-  switch (engine) {
-    case 'mysql':
-      return 'mysql';
-    case 'mariadb':
-      return 'mariadb';
-    case 'postgres':
-      return 'postgresql';
-    case 'sqlite':
-      return 'sqlite';
-    case 'mssql':
-      return 'tsql';
-    case 'oracle':
-      return 'plsql';
-    default:
-      return 'sql';
-  }
+  if (!engine) return 'sql';
+  if (engine === 'mariadb') return 'mariadb';
+  if (isMysqlFamily(engine)) return 'mysql';
+  if (isPostgresFamily(engine)) return 'postgresql';
+  if (engine === 'sqlite') return 'sqlite';
+  if (engine === 'mssql') return 'tsql';
+  if (isOracleFamily(engine) || isDmEngine(engine)) return 'plsql';
+  return 'sql';
 }
 
 queryRouter.post('/execute', async (req, res, next) => {

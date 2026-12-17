@@ -15,6 +15,7 @@ import { stopAutomationScheduler } from '../server/core/automationManager';
 import { startServer } from '../server/index';
 
 const isMac = process.platform === 'darwin';
+const isLinux = process.platform === 'linux';
 app.setName('SQLGod');
 
 let mainWindow: BrowserWindow | null = null;
@@ -254,6 +255,11 @@ if (!gotSingleInstanceLock) {
       const iconPath = path.join(baseAppPath, 'build', 'icon.png');
       if (fs.existsSync(iconPath)) {
         app.dock?.setIcon(iconPath);
+      }
+    } else if (isLinux) {
+      Menu.setApplicationMenu(null);
+      if (typeof app.setDesktopName === 'function') {
+        app.setDesktopName('sqlgod.desktop');
       }
     }
     void createMainWindow();

@@ -1,3 +1,4 @@
+import { isDmEngine, isMysqlFamily, isOracleFamily, isPostgresFamily } from '../../shared/engines';
 import type { DatabaseEngine, DbUserInfo } from '../../shared/types';
 import type { DatabaseDriver } from '../drivers/types';
 import { escapeSqlString, quoteIdent } from './dialect';
@@ -31,7 +32,7 @@ export async function listDbUsers(
     };
   }
 
-  if (engine === 'mysql' || engine === 'mariadb') {
+  if (isMysqlFamily(engine)) {
     const res = await driver.executeSql(
       'mysql',
       `SELECT User AS username, Host AS host,
@@ -50,7 +51,7 @@ export async function listDbUsers(
     return { supported: true, users };
   }
 
-  if (engine === 'postgres') {
+  if (isPostgresFamily(engine)) {
     const res = await driver.executeSql(
       'postgres',
       `SELECT rolname AS username, rolsuper AS is_super, NOT rolcanlogin AS locked
@@ -82,15 +83,16 @@ export async function listDbUsers(
     return { supported: true, users };
   }
 
-  if (engine === 'oracle') {
+  if (isOracleFamily(engine) || isDmEngine(engine)) {
     const res = await driver.executeSql(
-      'SYSTEM',
+      isDmEngine(engine) ? 'SYSDBA' : 'SYSTEM',
       `SELECT USERNAME AS username, ACCOUNT_STATUS AS status FROM ALL_USERS ORDER BY USERNAME`
     );
+    const roleLabel = isDmEngine(engine) ? 'DM USER' : 'ORACLE USER';
     const users: DbUserInfo[] = (res[0]?.rows || []).map((r) => ({
-      username: String(r.username),
-      roles: ['ORACLE USER'],
-      locked: String(r.status || '').includes('LOCKED'),
+      username: String(r.username ?? r.USERNAME ?? ''),
+      roles: [roleLabel],
+      locked: String(r.status ?? r.STATUS ?? '').includes('LOCKED'),
       privileges: ['CONNECT'],
     }));
     return { supported: true, users };
@@ -116,7 +118,7 @@ export function previewUserSql(
     : ['SELECT', 'INSERT', 'UPDATE']
   ).join(', ');
 
-  if (engine === 'mysql' || engine === 'mariadb') {
+  if (isMysqlFamily(engine)) {
     const target = `${escapeSqlString(engine, user)}@${escapeSqlString(engine, host)}`;
     if (action === 'create') {
       const stmts = [
@@ -136,15 +138,15 @@ export function previewUserSql(
     return [`DROP USER IF EXISTS ${target};`, 'FLUSH PRIVILEGES;'];
   }
 
-  if (engine === 'postgres') {
-    const qUser = quoteIdent('postgres', user);
+  if (isPostgresFamily(engine)) {
+    const qUser = quoteIdent(engine, user);
     if (action === 'create') {
       return [
-        `CREATE ROLE ${qUser} WITH LOGIN PASSWORD ${escapeSqlString('postgres', payload.password || '')};`,
+        `CREATE ROLE ${qUser} WITH LOGIN PASSWORD ${escapeSqlString(engine, payload.password || '')};`,
       ];
     }
     if (action === 'grant') {
-      const qDb = quoteIdent('postgres', db === '*' ? 'postgres' : db);
+      const qDb = quoteIdent(engine, db === '*' ? 'postgres' : db);
       return [`GRANT ALL PRIVILEGES ON DATABASE ${qDb} TO ${qUser};`];
     }
     return [`DROP ROLE IF EXISTS ${qUser};`];
@@ -159,6 +161,21 @@ export function previewUserSql(
     }
     if (action === 'drop') {
       return [`DROP LOGIN ${qUser};`];
+    }
+  }
+
+  if (isOracleFamily(engine) || isDmEngine(engine)) {
+    const qUser = quoteIdent(engine, user);
+    if (action === 'create') {
+      return [
+        `CREATE USER ${qUser} IDENTIFIED BY ${escapeSqlString(engine, payload.password || '')};`,
+      ];
+    }
+    if (action === 'grant') {
+      return [`GRANT ${privs} TO ${qUser};`];
+    }
+    if (action === 'drop') {
+      return [`DROP USER ${qUser} CASCADE;`];
     }
   }
 
@@ -179,12 +196,15 @@ export async function applyUserChange(
     throw new Error(`${driver.engine} 不支持 SQL 用户授权语句`);
   }
   const statements = previewUserSql(driver.engine, action, payload);
-  const sysDb =
-    driver.engine === 'mysql' || driver.engine === 'mariadb'
-      ? 'mysql'
-      : driver.engine === 'postgres'
-        ? 'postgres'
-        : 'master';
+  const sysDb = isMysqlFamily(driver.engine)
+    ? 'mysql'
+    : isPostgresFamily(driver.engine)
+      ? 'postgres'
+      : isDmEngine(driver.engine)
+        ? 'SYSDBA'
+        : isOracleFamily(driver.engine)
+          ? 'SYSTEM'
+          : 'master';
   for (const s of statements) {
     const res = await driver.executeSql(sysDb, s);
     const err = res.find((r) => r.error)?.error;

@@ -1,8 +1,10 @@
 import fs from 'fs';
 import { Pool } from 'pg';
+import { getEngineDefaults, isPostgresFamily } from '../../shared/engines';
 import type {
   ColumnInfo,
   ConnectionConfig,
+  DatabaseEngine,
   DatabaseInfo,
   DatabaseSummary,
   ExplainResult,
@@ -31,20 +33,28 @@ import { generateCreateTableDdl } from '../core/tableDesigner';
 import { createSshTunnel, type SshTunnelHandle } from './sshTunnel';
 import type { DatabaseDriver } from './types';
 
+const PG_EXCLUDED_SCHEMAS_SQL = `('pg_catalog', 'information_schema', 'sys_catalog', 'sys', 'sysmac', 'anon', 'cstore', 'dbe_perf', 'dbe_pldeveloper', 'dbe_pldebugger', 'dbe_sql_util', 'pkg_service', 'snapshot', 'blockchain', 'db4ai', 'sqladvisor')`;
+
 export class PostgresDriver implements DatabaseDriver {
-  readonly engine = 'postgres' as const;
+  readonly engine: DatabaseEngine;
   private pools = new Map<string, Pool>();
   private tunnel: SshTunnelHandle | null = null;
   private effectiveHost = '127.0.0.1';
   private effectivePort = 5432;
 
-  constructor(private readonly config: ConnectionConfig) {}
+  constructor(private readonly config: ConnectionConfig) {
+    this.engine = isPostgresFamily(config.engine) ? config.engine : 'postgres';
+  }
+
+  private defaultDatabase(): string {
+    return this.config.database || getEngineDefaults(this.engine).database || 'postgres';
+  }
 
   async connect(): Promise<void> {
     if (this.pools.size > 0) return;
 
     this.effectiveHost = this.config.host || '127.0.0.1';
-    this.effectivePort = this.config.port || 5432;
+    this.effectivePort = this.config.port || getEngineDefaults(this.engine).port || 5432;
 
     if (this.config.ssh?.enabled) {
       this.tunnel = await createSshTunnel(
@@ -56,12 +66,11 @@ export class PostgresDriver implements DatabaseDriver {
       this.effectivePort = this.tunnel.localPort;
     }
 
-    const defaultDb = this.config.database || 'postgres';
-    this.getPoolForDatabase(defaultDb);
+    this.getPoolForDatabase(this.defaultDatabase());
   }
 
   private getPoolForDatabase(database: string): Pool {
-    const dbKey = database || this.config.database || 'postgres';
+    const dbKey = database || this.defaultDatabase();
     const existing = this.pools.get(dbKey);
     if (existing) return existing;
 
@@ -77,7 +86,7 @@ export class PostgresDriver implements DatabaseDriver {
     const pool = new Pool({
       host: this.effectiveHost,
       port: this.effectivePort,
-      user: this.config.username || 'postgres',
+      user: this.config.username || getEngineDefaults(this.engine).username || 'postgres',
       password: this.config.password || '',
       database: dbKey,
       ssl,
@@ -101,19 +110,32 @@ export class PostgresDriver implements DatabaseDriver {
 
   async ping(): Promise<{ version: string; latencyMs: number }> {
     const start = Date.now();
-    await this.connect();
-    const pool = this.getPoolForDatabase(this.config.database || 'postgres');
-    const res = await pool.query('SELECT version() AS v');
-    const raw = String(res.rows[0]?.v || 'PostgreSQL');
-    return {
-      version: raw.split(',').slice(0, 1).join(''),
-      latencyMs: Date.now() - start,
-    };
+    try {
+      await this.connect();
+      const pool = this.getPoolForDatabase(this.defaultDatabase());
+      const res = await pool.query('SELECT version() AS v');
+      const raw = String(res.rows[0]?.v || getEngineDefaults(this.engine).label);
+      return {
+        version: raw.split(',').slice(0, 1).join(''),
+        latencyMs: Date.now() - start,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (
+        this.engine !== 'postgres' &&
+        /authentication|sasl|password|md5|sha256|sm3|unsupported/i.test(msg)
+      ) {
+        throw new Error(
+          `${msg}（提示：${getEngineDefaults(this.engine).label} 需运行在 PostgreSQL 兼容模式或启用 md5 认证 password_encryption_type=1）`
+        );
+      }
+      throw err;
+    }
   }
 
   async listDatabases(): Promise<DatabaseInfo[]> {
     await this.connect();
-    const pool = this.getPoolForDatabase(this.config.database || 'postgres');
+    const pool = this.getPoolForDatabase(this.defaultDatabase());
     const res = await pool.query<{ name: string; size_bytes: string }>(
       `SELECT datname AS name, pg_database_size(datname)::text AS size_bytes
        FROM pg_database
@@ -128,13 +150,14 @@ export class PostgresDriver implements DatabaseDriver {
 
   async createDatabase(name: string): Promise<void> {
     await this.connect();
-    const pool = this.getPoolForDatabase(this.config.database || 'postgres');
-    await pool.query(`CREATE DATABASE ${quoteIdent('postgres', name)}`);
+    const pool = this.getPoolForDatabase(this.defaultDatabase());
+    await pool.query(`CREATE DATABASE ${quoteIdent(this.engine, name)}`);
   }
 
   async getDatabaseSummary(database: string): Promise<DatabaseSummary> {
     await this.connect();
     const pool = this.getPoolForDatabase(database);
+    const engineLabel = getEngineDefaults(this.engine).label;
 
     const tablesRes = await pool.query<{
       name: string;
@@ -145,7 +168,8 @@ export class PostgresDriver implements DatabaseDriver {
        FROM pg_class c
        JOIN pg_namespace n ON n.oid = c.relnamespace
        WHERE c.relkind IN ('r', 'p')
-         AND n.nspname NOT IN ('pg_catalog', 'information_schema')
+         AND n.nspname NOT IN ${PG_EXCLUDED_SCHEMAS_SQL}
+         AND n.nspname NOT LIKE 'pg_temp%' AND n.nspname NOT LIKE 'pg_toast%'
        ORDER BY n.nspname, c.relname`
     );
 
@@ -154,7 +178,7 @@ export class PostgresDriver implements DatabaseDriver {
       schema: r.schema,
       type: 'table',
       rowCount: Number(r.row_count || 0),
-      engine: 'PostgreSQL',
+      engine: engineLabel,
     }));
 
     const viewsRes = await pool.query<{
@@ -164,7 +188,7 @@ export class PostgresDriver implements DatabaseDriver {
     }>(
       `SELECT table_name AS name, table_schema AS schema, view_definition AS definition
        FROM information_schema.views
-       WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+       WHERE table_schema NOT IN ${PG_EXCLUDED_SCHEMAS_SQL}
        ORDER BY table_schema, table_name`
     );
     const views: ViewInfo[] = viewsRes.rows.map((v) => ({
@@ -181,7 +205,7 @@ export class PostgresDriver implements DatabaseDriver {
     }>(
       `SELECT routine_name AS name, routine_schema AS schema, routine_type AS type, data_type AS return_type
        FROM information_schema.routines
-       WHERE routine_schema NOT IN ('pg_catalog', 'information_schema')
+       WHERE routine_schema NOT IN ${PG_EXCLUDED_SCHEMAS_SQL}
        ORDER BY routine_name`
     );
     const functions: FunctionInfo[] = funcsRes.rows.map((f) => ({
@@ -201,7 +225,7 @@ export class PostgresDriver implements DatabaseDriver {
       `SELECT trigger_name AS name, action_timing AS timing, event_manipulation AS event,
               event_object_table AS table_name, action_statement AS stmt
        FROM information_schema.triggers
-       WHERE trigger_schema NOT IN ('pg_catalog', 'information_schema')
+       WHERE trigger_schema NOT IN ${PG_EXCLUDED_SCHEMAS_SQL}
        ORDER BY trigger_name`
     );
     const triggers: TriggerInfo[] = trigRes.rows.map((t) => ({
@@ -339,14 +363,14 @@ export class PostgresDriver implements DatabaseDriver {
     const struct: TableStructure = {
       tableName: table,
       schema,
-      engine: 'PostgreSQL',
+      engine: getEngineDefaults(this.engine).label,
       columns,
       indexes,
       foreignKeys: Array.from(fkMap.values()),
       triggers: [],
       ddl: '',
     };
-    struct.ddl = generateCreateTableDdl('postgres', database, struct);
+    struct.ddl = generateCreateTableDdl(this.engine, database, struct);
     return struct;
   }
 
@@ -360,16 +384,16 @@ export class PostgresDriver implements DatabaseDriver {
     const start = Date.now();
     const pool = this.getPoolForDatabase(database);
     const structure = await this.getTableStructure(database, table, schema);
-    const qTable = quoteTable('postgres', database, table, schema);
+    const qTable = quoteTable(this.engine, database, table, schema);
 
-    const compiled = compileSqlFilter('postgres', req.filters || [], req.sorts || []);
+    const compiled = compileSqlFilter(this.engine, req.filters || [], req.sorts || []);
     const page = Math.max(1, req.page || 1);
     const pageSize = Math.max(1, Math.min(10000, req.pageSize || 100));
     const offset = (page - 1) * pageSize;
 
     const selectCols =
       req.columns && req.columns.length > 0
-        ? req.columns.map((c) => quoteIdent('postgres', c)).join(', ')
+        ? req.columns.map((c) => quoteIdent(this.engine, c)).join(', ')
         : '*';
 
     const countRes = await pool.query<{ total: string }>(
@@ -379,7 +403,7 @@ export class PostgresDriver implements DatabaseDriver {
     const totalCount = Number(countRes.rows[0]?.total || 0);
 
     const pagination = buildPaginationClause(
-      'postgres',
+      this.engine,
       pageSize,
       offset,
       Boolean(compiled.orderBySql)
@@ -418,7 +442,7 @@ export class PostgresDriver implements DatabaseDriver {
   ): Promise<RowMutationResult> {
     await this.connect();
     const client = await this.getPoolForDatabase(database).connect();
-    const qTable = quoteTable('postgres', database, table, schema);
+    const qTable = quoteTable(this.engine, database, table, schema);
     const executedSqls: string[] = [];
     let inserted = 0;
     let updated = 0;
@@ -428,14 +452,14 @@ export class PostgresDriver implements DatabaseDriver {
     try {
       for (const row of batch.inserts || []) {
         const cols = Object.keys(row).filter((k) => row[k] !== undefined);
-        const colsSql = cols.map((c) => quoteIdent('postgres', c)).join(', ');
+        const colsSql = cols.map((c) => quoteIdent(this.engine, c)).join(', ');
         const ph = cols.map((_, idx) => `$${idx + 1}`).join(', ');
         await client.query(
           `INSERT INTO ${qTable} (${colsSql}) VALUES (${ph})`,
           cols.map((c) => row[c])
         );
         executedSqls.push(
-          `INSERT INTO ${qTable} (${colsSql}) VALUES (${cols.map((c) => formatSqlLiteral('postgres', row[c])).join(', ')});`
+          `INSERT INTO ${qTable} (${colsSql}) VALUES (${cols.map((c) => formatSqlLiteral(this.engine, row[c])).join(', ')});`
         );
         inserted++;
       }
@@ -446,11 +470,11 @@ export class PostgresDriver implements DatabaseDriver {
         const params: unknown[] = [];
         const sets = changeCols.map((c) => {
           params.push(item.changes[c]);
-          return `${quoteIdent('postgres', c)} = $${params.length}`;
+          return `${quoteIdent(this.engine, c)} = $${params.length}`;
         });
         const wheres: string[] = [];
         for (const [k, v] of Object.entries(item.key)) {
-          const qk = quoteIdent('postgres', k);
+          const qk = quoteIdent(this.engine, k);
           if (v === null || v === undefined) {
             wheres.push(`${qk} IS NULL`);
           } else {
@@ -470,7 +494,7 @@ export class PostgresDriver implements DatabaseDriver {
         const params: unknown[] = [];
         const wheres: string[] = [];
         for (const [k, v] of Object.entries(keyObj)) {
-          const qk = quoteIdent('postgres', k);
+          const qk = quoteIdent(this.engine, k);
           if (v === null || v === undefined) {
             wheres.push(`${qk} IS NULL`);
           } else {
@@ -558,14 +582,14 @@ export class PostgresDriver implements DatabaseDriver {
   async dropTable(database: string, table: string, schema = 'public'): Promise<void> {
     await this.connect();
     await this.getPoolForDatabase(database).query(
-      `DROP TABLE IF EXISTS ${quoteTable('postgres', database, table, schema)}`
+      `DROP TABLE IF EXISTS ${quoteTable(this.engine, database, table, schema)}`
     );
   }
 
   async truncateTable(database: string, table: string, schema = 'public'): Promise<void> {
     await this.connect();
     await this.getPoolForDatabase(database).query(
-      `TRUNCATE TABLE ${quoteTable('postgres', database, table, schema)}`
+      `TRUNCATE TABLE ${quoteTable(this.engine, database, table, schema)}`
     );
   }
 
@@ -577,8 +601,8 @@ export class PostgresDriver implements DatabaseDriver {
     schema = 'public'
   ): Promise<void> {
     await this.connect();
-    const qNew = quoteTable('postgres', database, newTableName, schema);
-    const qSrc = quoteTable('postgres', database, sourceTable, schema);
+    const qNew = quoteTable(this.engine, database, newTableName, schema);
+    const qSrc = quoteTable(this.engine, database, sourceTable, schema);
     await this.getPoolForDatabase(database).query(
       `CREATE TABLE ${qNew} AS SELECT * FROM ${qSrc}${withData ? '' : ' WITH NO DATA'}`
     );

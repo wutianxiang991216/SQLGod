@@ -1,3 +1,4 @@
+import { isMysqlFamily } from '../../shared/engines';
 import type {
   DataDiffRow,
   DataSyncCompareResponse,
@@ -340,7 +341,7 @@ export async function deploySyncStatements(
     try {
       if (targetDriver.engine === 'sqlite') {
         await targetDriver.executeSql(database, 'PRAGMA foreign_keys = OFF;');
-      } else if (targetDriver.engine === 'mysql' || targetDriver.engine === 'mariadb') {
+      } else if (isMysqlFamily(targetDriver.engine)) {
         await targetDriver.executeSql(database, 'SET FOREIGN_KEY_CHECKS = 0;');
       }
     } catch {
@@ -399,7 +400,7 @@ export async function deploySyncStatements(
       try {
         if (targetDriver.engine === 'sqlite') {
           await targetDriver.executeSql(database, 'PRAGMA foreign_keys = ON;');
-        } else if (targetDriver.engine === 'mysql' || targetDriver.engine === 'mariadb') {
+        } else if (isMysqlFamily(targetDriver.engine)) {
           await targetDriver.executeSql(database, 'SET FOREIGN_KEY_CHECKS = 1;');
         }
       } catch {

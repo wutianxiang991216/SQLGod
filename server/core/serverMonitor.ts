@@ -1,3 +1,4 @@
+import { isMysqlFamily, isPostgresFamily } from '../../shared/engines';
 import type {
   MonitorMetricCard,
   MonitorProcessItem,
@@ -78,7 +79,7 @@ export async function collectServerMonitorSnapshot(
       state: '空闲 / 就绪',
       info: ping.version,
     });
-  } else if (driver.engine === 'mysql' || driver.engine === 'mariadb') {
+  } else if (isMysqlFamily(driver.engine)) {
     const statusRes = await driver.executeSql(database, 'SHOW GLOBAL STATUS');
     const statusMap = new Map<string, string>();
     for (const r of statusRes[0]?.rows || []) {
@@ -122,7 +123,7 @@ export async function collectServerMonitorSnapshot(
       tableStats,
       collectedAt,
     };
-  } else if (driver.engine === 'postgres') {
+  } else if (isPostgresFamily(driver.engine)) {
     const procRes = await driver.executeSql(
       database,
       `SELECT pid::text AS id, usename AS "user", COALESCE(client_addr::text, 'local') AS host,
@@ -174,13 +175,13 @@ export async function killServerProcess(
   database: string,
   pid: string
 ): Promise<void> {
-  if (driver.engine === 'mysql' || driver.engine === 'mariadb') {
+  if (isMysqlFamily(driver.engine)) {
     const idNum = Number(pid);
     if (!Number.isFinite(idNum)) throw new Error('无效的进程 ID');
     await driver.executeSql(database, `KILL ${idNum}`);
     return;
   }
-  if (driver.engine === 'postgres') {
+  if (isPostgresFamily(driver.engine)) {
     const idNum = Number(pid);
     if (!Number.isFinite(idNum)) throw new Error('无效的 PID');
     await driver.executeSql(database, `SELECT pg_terminate_backend(${idNum})`);

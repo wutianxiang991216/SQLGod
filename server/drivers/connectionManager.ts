@@ -9,11 +9,18 @@ export async function instantiateDriver(config: ConnectionConfig): Promise<Datab
       return new SqliteDriver(config);
     }
     case 'mysql':
-    case 'mariadb': {
+    case 'mariadb':
+    case 'oceanbase':
+    case 'tidb':
+    case 'polardb':
+    case 'doris': {
       const { MysqlDriver } = await import('./mysql');
       return new MysqlDriver(config);
     }
-    case 'postgres': {
+    case 'postgres':
+    case 'kingbase':
+    case 'opengauss':
+    case 'gaussdb': {
       const { PostgresDriver } = await import('./postgres');
       return new PostgresDriver(config);
     }
@@ -21,9 +28,14 @@ export async function instantiateDriver(config: ConnectionConfig): Promise<Datab
       const { MssqlDriver } = await import('./mssql');
       return new MssqlDriver(config);
     }
-    case 'oracle': {
+    case 'oracle':
+    case 'oceanbase_oracle': {
       const { OracleDriver } = await import('./oracle');
       return new OracleDriver(config);
+    }
+    case 'dm': {
+      const { DmDriver } = await import('./dm');
+      return new DmDriver(config);
     }
     case 'mongodb': {
       const { MongoDriver } = await import('./mongodb');

@@ -20,6 +20,14 @@ import {
   resolveConnectionBadgeLabel,
   resolveConnectionColorHex,
 } from '../../../shared/connectionColors';
+import {
+  DOMESTIC_ENGINES,
+  STANDARD_ENGINES,
+  getEngineDefaults,
+  isDmEngine,
+  isOracleFamily,
+  isPostgresFamily,
+} from '../../../shared/engines';
 import type {
   ConnectionConfig,
   ConnectionTestResult,
@@ -29,17 +37,17 @@ import { useAppStore } from '../../store/useAppStore';
 import { apiFetch } from '../../utils/api';
 import { ENGINE_META, EngineIcon } from '../common/EngineIcon';
 
-const ENGINES: DatabaseEngine[] = [
-  'mysql',
-  'mariadb',
-  'postgres',
-  'sqlite',
-  'mssql',
-  'oracle',
-  'mongodb',
-  'redis',
-  'elasticsearch',
-];
+const ENGINE_TIPS: Partial<Record<DatabaseEngine, string>> = {
+  dm: '达梦 DM8 使用官方纯 JS 驱动 dmdb；默认端口 5236、管理员 SYSDBA，“初始模式”填目标 Schema。',
+  kingbase: '人大金仓 KingbaseES 通过 PostgreSQL 线协议连接；请在库侧启用 PG 兼容模式，默认端口 54321。',
+  opengauss: 'openGauss 通过 PG 协议连接；如遇认证协议不兼容，请在服务器端设置 password_encryption_type = 1 (md5)。',
+  gaussdb: 'GaussDB 通过 openGauss/PG 协议连接（默认端口 8000）；请确认开启 md5 认证或检查连接端口。',
+  oceanbase: 'OceanBase MySQL 租户模式直连（默认端口 2881）；用户名格式常为 用户名@租户名#集群名（如 root@sys）。',
+  oceanbase_oracle: 'OceanBase Oracle 租户模式使用纯 JS Thin 协议直连（默认端口 2881）；用户名常需带租户后缀（如 SYS@oracle）。',
+  tidb: 'TiDB 兼容 MySQL 5.7/8.0 协议，默认端口 4000。',
+  polardb: '阿里云 PolarDB MySQL 版通过 MySQL 协议直连，默认端口 3306。',
+  doris: 'Apache Doris 通过 MySQL 协议连接 FE 查询端口（默认 9030）。',
+};
 
 const MODAL_TABS: { id: 'general' | 'advanced' | 'ssl' | 'ssh' | 'color'; label: string }[] = [
   { id: 'general', label: '常规' },
@@ -139,9 +147,9 @@ export const ConnectionModal: React.FC<{
     apiKey: engine === 'elasticsearch' && apiKey ? apiKey : undefined,
     database: engine === 'sqlite' ? 'main' : database || undefined,
     filePath: engine === 'sqlite' ? filePath : undefined,
-    connectMode: engine === 'oracle' ? connectMode : undefined,
-    serviceName: engine === 'oracle' ? serviceName : undefined,
-    sid: engine === 'oracle' ? sid : undefined,
+    connectMode: isOracleFamily(engine) ? connectMode : undefined,
+    serviceName: isOracleFamily(engine) ? serviceName : undefined,
+    sid: isOracleFamily(engine) ? sid : undefined,
     uri: (engine === 'mongodb' || engine === 'elasticsearch') && uri.trim() ? uri.trim() : undefined,
     authSource: engine === 'mongodb' ? authSource : undefined,
     redisDb: engine === 'redis' ? Number(redisDb) : undefined,
@@ -227,7 +235,7 @@ export const ConnectionModal: React.FC<{
           background: 'var(--nv-bg-surface)',
           border: '1px solid var(--nv-border)',
         }}
-        className="w-full max-w-[680px] rounded shadow-2xl overflow-hidden flex flex-col text-[12px]"
+        className="w-full max-w-[700px] max-h-[90vh] rounded shadow-2xl overflow-hidden flex flex-col text-[12px]"
       >
         {/* Modal Title */}
         <div
@@ -235,7 +243,7 @@ export const ConnectionModal: React.FC<{
             background: 'var(--nv-bg-chrome)',
             borderBottom: '1px solid var(--nv-border)',
           }}
-          className="h-9 px-3 flex items-center justify-between"
+          className="h-9 px-3 flex items-center justify-between shrink-0"
         >
           <div className="flex items-center gap-2 font-semibold">
             <EngineIcon engine={engine} size={17} />
@@ -255,29 +263,44 @@ export const ConnectionModal: React.FC<{
               background: 'var(--nv-bg-panel)',
               borderBottom: '1px solid var(--nv-border-light)',
             }}
-            className="px-3 py-2 flex items-center gap-1.5 flex-wrap"
+            className="px-3 py-2 space-y-1.5 shrink-0"
           >
-            {ENGINES.map((eng) => {
-              const active = eng === engine;
-              return (
-                <button
-                  key={eng}
-                  onClick={() => {
-                    setEngine(eng);
-                    setPort(ENGINE_META[eng].defaultPort || 3306);
-                    setTestResult(null);
-                  }}
-                  style={{
-                    background: active ? 'var(--nv-accent-soft)' : 'transparent',
-                    border: `1px solid ${active ? 'var(--nv-accent)' : 'transparent'}`,
-                  }}
-                  className="px-2 py-1 rounded flex items-center gap-1.5 cursor-pointer shrink-0"
+            {[
+              { title: '常用', list: STANDARD_ENGINES },
+              { title: '国产', list: DOMESTIC_ENGINES },
+            ].map((grp) => (
+              <div key={grp.title} className="flex items-start gap-2">
+                <span
+                  className="text-[10.5px] font-semibold w-8 pt-1 shrink-0"
+                  style={{ color: 'var(--nv-text-muted)' }}
                 >
-                  <EngineIcon engine={eng} size={14} />
-                  <span>{ENGINE_META[eng].label}</span>
-                </button>
-              );
-            })}
+                  {grp.title}
+                </span>
+                <div className="flex items-center gap-1 flex-wrap flex-1">
+                  {grp.list.map((eng) => {
+                    const active = eng === engine;
+                    return (
+                      <button
+                        key={eng}
+                        onClick={() => {
+                          setEngine(eng);
+                          setPort(ENGINE_META[eng].defaultPort || 3306);
+                          setTestResult(null);
+                        }}
+                        style={{
+                          background: active ? 'var(--nv-accent-soft)' : 'transparent',
+                          border: `1px solid ${active ? 'var(--nv-accent)' : 'transparent'}`,
+                        }}
+                        className="px-2 py-0.5 rounded flex items-center gap-1.5 cursor-pointer shrink-0 text-[11.5px]"
+                      >
+                        <EngineIcon engine={eng} size={14} />
+                        <span>{ENGINE_META[eng].label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         )}
 
@@ -287,7 +310,7 @@ export const ConnectionModal: React.FC<{
             background: 'var(--nv-bg-chrome)',
             borderBottom: '1px solid var(--nv-border)',
           }}
-          className="px-3 pt-1.5 flex items-center gap-1"
+          className="px-3 pt-1.5 flex items-center gap-1 shrink-0"
         >
           {MODAL_TABS.map((t) => (
             <button
@@ -307,7 +330,7 @@ export const ConnectionModal: React.FC<{
         </div>
 
         {/* Tab Body */}
-        <div className="p-4 space-y-2.5 min-h-[260px]">
+        <div className="p-4 space-y-2.5 min-h-[260px] flex-1 overflow-y-auto">
           {tab === 'general' && (
             <>
               <div className="grid grid-cols-[125px_1fr] items-center gap-2">
@@ -404,7 +427,7 @@ export const ConnectionModal: React.FC<{
                     />
                   </div>
 
-                  {engine === 'oracle' && (
+                  {isOracleFamily(engine) && (
                     <div className="grid grid-cols-[125px_1fr_1fr] items-center gap-2">
                       <label>连接模式:</label>
                       <select
@@ -429,18 +452,19 @@ export const ConnectionModal: React.FC<{
                     </div>
                   )}
 
-                  {engine !== 'oracle' && engine !== 'redis' && engine !== 'elasticsearch' && (
+                  {!isOracleFamily(engine) && engine !== 'redis' && engine !== 'elasticsearch' && (
                     <div className="grid grid-cols-[125px_1fr] items-center gap-2">
-                      <label>初始数据库:</label>
+                      <label>{isDmEngine(engine) ? '初始模式 (Schema):' : '初始数据库:'}</label>
                       <input
                         value={database}
                         onChange={(e) => setDatabase(e.target.value)}
                         placeholder={
-                          engine === 'postgres'
+                          getEngineDefaults(engine).database ||
+                          (isPostgresFamily(engine)
                             ? 'postgres'
                             : engine === 'mssql'
                               ? 'master'
-                              : '(可选)'
+                              : '(可选)')
                         }
                         className="nv-input nv-mono"
                       />
@@ -466,6 +490,7 @@ export const ConnectionModal: React.FC<{
                     <input
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
+                      placeholder={getEngineDefaults(engine).username || ''}
                       className="nv-input"
                     />
                   </div>
@@ -480,6 +505,19 @@ export const ConnectionModal: React.FC<{
                       className="nv-input"
                     />
                   </div>
+
+                  {ENGINE_TIPS[engine] && (
+                    <div
+                      className="px-2.5 py-1.5 rounded text-[11px] leading-relaxed"
+                      style={{
+                        background: 'var(--nv-bg-panel)',
+                        border: '1px solid var(--nv-border-light)',
+                        color: 'var(--nv-text-secondary)',
+                      }}
+                    >
+                      {ENGINE_TIPS[engine]}
+                    </div>
+                  )}
 
                   {engine === 'elasticsearch' && (
                     <div className="grid grid-cols-[125px_1fr] items-center gap-2">
@@ -1038,7 +1076,7 @@ export const ConnectionModal: React.FC<{
             background: 'var(--nv-bg-chrome)',
             borderTop: '1px solid var(--nv-border)',
           }}
-          className="px-4 py-2.5 flex items-center justify-between"
+          className="px-4 py-2.5 flex items-center justify-between shrink-0"
         >
           <button
             data-testid="conn-test-btn"

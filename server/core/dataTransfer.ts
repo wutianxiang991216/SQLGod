@@ -1,3 +1,4 @@
+import { isMysqlFamily } from '../../shared/engines';
 import type {
   DataTransferLogItem,
   DataTransferRequest,
@@ -28,7 +29,7 @@ export async function executeDataTransfer(
 
   if (targetEngine === 'sqlite') {
     await targetDriver.executeSql(req.target.database, 'PRAGMA foreign_keys = OFF;').catch(() => {});
-  } else if (targetEngine === 'mysql' || targetEngine === 'mariadb') {
+  } else if (isMysqlFamily(targetEngine)) {
     await targetDriver.executeSql(req.target.database, 'SET FOREIGN_KEY_CHECKS = 0;').catch(() => {});
   }
 
@@ -175,7 +176,7 @@ export async function executeDataTransfer(
   } finally {
     if (targetEngine === 'sqlite') {
       await targetDriver.executeSql(req.target.database, 'PRAGMA foreign_keys = ON;').catch(() => {});
-    } else if (targetEngine === 'mysql' || targetEngine === 'mariadb') {
+    } else if (isMysqlFamily(targetEngine)) {
       await targetDriver.executeSql(req.target.database, 'SET FOREIGN_KEY_CHECKS = 1;').catch(() => {});
     }
   }

@@ -36,22 +36,10 @@ import {
   X,
 } from 'lucide-react';
 import { getConnectionColorStyles } from '../../../shared/connectionColors';
-import type { DatabaseEngine } from '../../../shared/types';
+import { DOMESTIC_ENGINES, STANDARD_ENGINES } from '../../../shared/engines';
 import { useAppStore } from '../../store/useAppStore';
 import { getModifierLabel, isMacElectron, isMacPlatform } from '../../utils/platform';
 import { ENGINE_META, EngineIcon } from '../common/EngineIcon';
-
-const ENGINES_ORDER: DatabaseEngine[] = [
-  'mysql',
-  'postgres',
-  'oracle',
-  'sqlite',
-  'mssql',
-  'mariadb',
-  'mongodb',
-  'redis',
-  'elasticsearch',
-];
 
 export const TopChrome: React.FC = () => {
   const {
@@ -384,12 +372,11 @@ export const TopChrome: React.FC = () => {
       >
         <div ref={menuRef} className="nv-no-drag flex items-center gap-0.5">
           <div className="flex items-center gap-2 pr-2.5 mr-1">
-            <div
-              className="w-4 h-4 rounded-[5px] flex items-center justify-center text-white text-[10px] font-bold shadow-xs"
-              style={{ background: 'linear-gradient(135deg, #007aff, #30d158)' }}
-            >
-              S
-            </div>
+            <img
+              src="./favicon.png"
+              alt="SQLGod"
+              className="w-[18px] h-[18px] rounded-[4px] object-contain shrink-0"
+            />
             <span className="font-semibold text-[12.5px] tracking-tight">SQLGod</span>
           </div>
 
@@ -542,8 +529,40 @@ export const TopChrome: React.FC = () => {
           </button>
 
           {connDropdownOpen && (
-            <div className="nv-glass absolute left-0 top-full mt-1 z-50 w-[216px] rounded-[10px] p-1">
-              {ENGINES_ORDER.map((eng) => (
+            <div className="nv-glass absolute left-0 top-full mt-1 z-50 w-[236px] max-h-[70vh] overflow-y-auto rounded-[10px] p-1">
+              <div
+                className="px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase"
+                style={{ color: 'var(--nv-text-muted)' }}
+              >
+                常用数据库
+              </div>
+              {STANDARD_ENGINES.map((eng) => (
+                <button
+                  key={eng}
+                  onClick={() => {
+                    setConnDropdownOpen(false);
+                    setModal({ type: 'connection', defaultEngine: eng });
+                  }}
+                  className="nv-menu-item"
+                  style={{ color: 'var(--nv-text)' }}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <EngineIcon engine={eng} size={16} />
+                    <span>{ENGINE_META[eng].label}</span>
+                  </span>
+                </button>
+              ))}
+              <div
+                className="my-1 mx-2"
+                style={{ borderTop: '1px solid var(--nv-border-light)' }}
+              />
+              <div
+                className="px-2.5 py-1 text-[10px] font-semibold tracking-wider uppercase"
+                style={{ color: 'var(--nv-text-muted)' }}
+              >
+                国产数据库
+              </div>
+              {DOMESTIC_ENGINES.map((eng) => (
                 <button
                   key={eng}
                   onClick={() => {

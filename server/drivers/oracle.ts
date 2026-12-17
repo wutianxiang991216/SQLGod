@@ -2,6 +2,7 @@ import oracledb, { type Pool as OraclePool } from 'oracledb';
 import type {
   ColumnInfo,
   ConnectionConfig,
+  DatabaseEngine,
   DatabaseInfo,
   DatabaseSummary,
   ExplainResult,
@@ -30,17 +31,19 @@ import { createSshTunnel, type SshTunnelHandle } from './sshTunnel';
 import type { DatabaseDriver } from './types';
 
 export class OracleDriver implements DatabaseDriver {
-  readonly engine = 'oracle' as const;
+  readonly engine: DatabaseEngine;
   private pool: OraclePool | null = null;
   private tunnel: SshTunnelHandle | null = null;
 
-  constructor(private readonly config: ConnectionConfig) {}
+  constructor(private readonly config: ConnectionConfig) {
+    this.engine = config.engine === 'oceanbase_oracle' ? 'oceanbase_oracle' : 'oracle';
+  }
 
   async connect(): Promise<void> {
     if (this.pool) return;
 
     let host = this.config.host || '127.0.0.1';
-    let port = this.config.port || 1521;
+    let port = this.config.port || (this.engine === 'oceanbase_oracle' ? 2881 : 1521);
 
     if (this.config.ssh?.enabled) {
       this.tunnel = await createSshTunnel(this.config.ssh, host, port);
@@ -54,7 +57,7 @@ export class OracleDriver implements DatabaseDriver {
         : `${host}:${port}/${this.config.serviceName || this.config.database || 'ORCL'}`;
 
     this.pool = await oracledb.createPool({
-      user: this.config.username || 'system',
+      user: this.config.username || (this.engine === 'oceanbase_oracle' ? 'SYS@oracle' : 'system'),
       password: this.config.password || '',
       connectString,
       poolMin: 1,
@@ -128,7 +131,7 @@ export class OracleDriver implements DatabaseDriver {
         name: r.TABLE_NAME,
         type: 'table',
         rowCount: r.NUM_ROWS ?? undefined,
-        engine: 'Oracle',
+        engine: this.engine === 'oceanbase_oracle' ? 'OceanBase Oracle' : 'Oracle',
       }));
 
       const vRes = await conn.execute<{ VIEW_NAME: string; TEXT: string }>(
@@ -240,14 +243,14 @@ export class OracleDriver implements DatabaseDriver {
 
       const struct: TableStructure = {
         tableName: table,
-        engine: 'Oracle',
+        engine: this.engine === 'oceanbase_oracle' ? 'OceanBase Oracle' : 'Oracle',
         columns,
         indexes: Array.from(idxMap.values()),
         foreignKeys: [] as ForeignKeyInfo[],
         triggers: [],
         ddl: '',
       };
-      struct.ddl = generateCreateTableDdl('oracle', database, struct);
+      struct.ddl = generateCreateTableDdl(this.engine, database, struct);
       return struct;
     } finally {
       await conn.close();
@@ -264,8 +267,8 @@ export class OracleDriver implements DatabaseDriver {
     const conn = await this.ensurePool().getConnection();
     try {
       const structure = await this.getTableStructure(database, table);
-      const qTable = quoteTable('oracle', database, table);
-      const compiled = compileSqlFilter('oracle', req.filters || [], req.sorts || []);
+      const qTable = quoteTable(this.engine, database, table);
+      const compiled = compileSqlFilter(this.engine, req.filters || [], req.sorts || []);
 
       const page = Math.max(1, req.page || 1);
       const pageSize = Math.max(1, Math.min(10000, req.pageSize || 100));
@@ -273,7 +276,7 @@ export class OracleDriver implements DatabaseDriver {
 
       const selectCols =
         req.columns && req.columns.length > 0
-          ? req.columns.map((c) => quoteIdent('oracle', c)).join(', ')
+          ? req.columns.map((c) => quoteIdent(this.engine, c)).join(', ')
           : '*';
 
       const binds: Record<string, unknown> = {};
@@ -289,7 +292,7 @@ export class OracleDriver implements DatabaseDriver {
       const totalCount = Number(countRes.rows?.[0]?.TOTAL || 0);
 
       const pagination = buildPaginationClause(
-        'oracle',
+        this.engine,
         pageSize,
         offset,
         Boolean(compiled.orderBySql)
@@ -332,7 +335,7 @@ export class OracleDriver implements DatabaseDriver {
   ): Promise<RowMutationResult> {
     await this.connect();
     const conn = await this.ensurePool().getConnection();
-    const qTable = quoteTable('oracle', database, table);
+    const qTable = quoteTable(this.engine, database, table);
     const executedSqls: string[] = [];
     let inserted = 0;
     let updated = 0;
@@ -345,11 +348,11 @@ export class OracleDriver implements DatabaseDriver {
         cols.forEach((c, idx) => {
           binds[`p${idx + 1}`] = row[c];
         });
-        const colsSql = cols.map((c) => quoteIdent('oracle', c)).join(', ');
+        const colsSql = cols.map((c) => quoteIdent(this.engine, c)).join(', ');
         const ph = cols.map((_, idx) => `:p${idx + 1}`).join(', ');
         await conn.execute(`INSERT INTO ${qTable} (${colsSql}) VALUES (${ph})`, binds);
         executedSqls.push(
-          `INSERT INTO ${qTable} (${colsSql}) VALUES (${cols.map((c) => formatSqlLiteral('oracle', row[c])).join(', ')});`
+          `INSERT INTO ${qTable} (${colsSql}) VALUES (${cols.map((c) => formatSqlLiteral(this.engine, row[c])).join(', ')});`
         );
         inserted++;
       }
@@ -362,11 +365,11 @@ export class OracleDriver implements DatabaseDriver {
         const sets = changeCols.map((c) => {
           const key = `p${idx++}`;
           binds[key] = item.changes[c];
-          return `${quoteIdent('oracle', c)} = :${key}`;
+          return `${quoteIdent(this.engine, c)} = :${key}`;
         });
         const wheres: string[] = [];
         for (const [k, v] of Object.entries(item.key)) {
-          const qk = quoteIdent('oracle', k);
+          const qk = quoteIdent(this.engine, k);
           if (v === null || v === undefined) wheres.push(`${qk} IS NULL`);
           else {
             const key = `p${idx++}`;
@@ -387,7 +390,7 @@ export class OracleDriver implements DatabaseDriver {
         let idx = 1;
         const wheres: string[] = [];
         for (const [k, v] of Object.entries(keyObj)) {
-          const qk = quoteIdent('oracle', k);
+          const qk = quoteIdent(this.engine, k);
           if (v === null || v === undefined) wheres.push(`${qk} IS NULL`);
           else {
             const key = `p${idx++}`;
@@ -486,13 +489,13 @@ export class OracleDriver implements DatabaseDriver {
   }
 
   async dropTable(database: string, table: string): Promise<void> {
-    await this.executeSql(database, `DROP TABLE ${quoteTable('oracle', database, table)}`);
+    await this.executeSql(database, `DROP TABLE ${quoteTable(this.engine, database, table)}`);
   }
 
   async truncateTable(database: string, table: string): Promise<void> {
     await this.executeSql(
       database,
-      `TRUNCATE TABLE ${quoteTable('oracle', database, table)}`
+      `TRUNCATE TABLE ${quoteTable(this.engine, database, table)}`
     );
   }
 
@@ -502,8 +505,8 @@ export class OracleDriver implements DatabaseDriver {
     newTableName: string,
     withData: boolean
   ): Promise<void> {
-    const qNew = quoteTable('oracle', database, newTableName);
-    const qSrc = quoteTable('oracle', database, sourceTable);
+    const qNew = quoteTable(this.engine, database, newTableName);
+    const qSrc = quoteTable(this.engine, database, sourceTable);
     await this.executeSql(
       database,
       `CREATE TABLE ${qNew} AS SELECT * FROM ${qSrc}${withData ? '' : ' WHERE 1=0'}`

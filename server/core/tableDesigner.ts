@@ -1,3 +1,4 @@
+import { isDmEngine, isMysqlFamily, isOracleFamily, isPostgresFamily } from '../../shared/engines';
 import type {
   ColumnInfo,
   DatabaseEngine,
@@ -17,7 +18,7 @@ function formatColumnType(engine: DatabaseEngine, col: ColumnInfo): string {
     return `${base}(${col.length})`;
   }
   if (
-    (engine === 'mysql' || engine === 'mariadb' || engine === 'postgres') &&
+    (isMysqlFamily(engine) || isPostgresFamily(engine) || isDmEngine(engine)) &&
     base.toUpperCase() === 'VARCHAR'
   ) {
     return 'VARCHAR(255)';
@@ -54,7 +55,7 @@ function buildColumnDefinition(
   const qName = quoteIdent(engine, col.name);
   let colType = formatColumnType(engine, col);
 
-  if (engine === 'postgres' && col.autoIncrement) {
+  if (isPostgresFamily(engine) && col.autoIncrement) {
     colType = colType.toUpperCase().includes('BIG') ? 'BIGSERIAL' : 'SERIAL';
   }
 
@@ -71,15 +72,15 @@ function buildColumnDefinition(
     parts += ' NOT NULL';
   }
 
-  if (col.autoIncrement && (engine === 'mysql' || engine === 'mariadb')) {
+  if (col.autoIncrement && isMysqlFamily(engine)) {
     parts += ' AUTO_INCREMENT';
-  } else if (col.autoIncrement && engine === 'mssql') {
+  } else if (col.autoIncrement && (engine === 'mssql' || isDmEngine(engine))) {
     parts += ' IDENTITY(1,1)';
   }
 
   parts += formatDefaultClause(engine, col);
 
-  if ((engine === 'mysql' || engine === 'mariadb') && col.comment) {
+  if (isMysqlFamily(engine) && col.comment) {
     parts += ` COMMENT ${escapeSqlString(engine, col.comment)}`;
   }
 
@@ -124,8 +125,8 @@ export function generateCreateTableStatements(
   }
 
   let createSql = `CREATE TABLE ${qTable} (\n${lines.join(',\n')}\n)`;
-  if (engine === 'mysql' || engine === 'mariadb') {
-    if (structure.engine) createSql += ` ENGINE=${structure.engine}`;
+  if (isMysqlFamily(engine)) {
+    if (structure.engine && engine === 'mysql') createSql += ` ENGINE=${structure.engine}`;
     if (structure.comment) createSql += ` COMMENT=${escapeSqlString(engine, structure.comment)}`;
   }
   statements.push(`${createSql};`);
@@ -309,18 +310,18 @@ export function generateAlterTableStatements(
     }
 
     for (const col of addedCols) {
-      const addKw = engine === 'oracle' ? 'ADD' : 'ADD COLUMN';
+      const addKw = isOracleFamily(engine) || isDmEngine(engine) ? 'ADD' : 'ADD COLUMN';
       statements.push(
         `ALTER TABLE ${qDraftTable} ${addKw} ${buildColumnDefinition(engine, col, false)};`
       );
     }
 
     for (const col of modifiedCols) {
-      if (engine === 'mysql' || engine === 'mariadb') {
+      if (isMysqlFamily(engine)) {
         statements.push(
           `ALTER TABLE ${qDraftTable} MODIFY COLUMN ${buildColumnDefinition(engine, col, false)};`
         );
-      } else if (engine === 'postgres') {
+      } else if (isPostgresFamily(engine)) {
         const qCol = quoteIdent(engine, col.name);
         statements.push(
           `ALTER TABLE ${qDraftTable} ALTER COLUMN ${qCol} TYPE ${formatColumnType(engine, col)};`
@@ -332,7 +333,7 @@ export function generateAlterTableStatements(
         statements.push(
           `ALTER TABLE ${qDraftTable} ALTER COLUMN ${quoteIdent(engine, col.name)} ${formatColumnType(engine, col)} ${col.nullable ? 'NULL' : 'NOT NULL'};`
         );
-      } else if (engine === 'oracle') {
+      } else if (isOracleFamily(engine) || isDmEngine(engine)) {
         statements.push(
           `ALTER TABLE ${qDraftTable} MODIFY (${buildColumnDefinition(engine, col, false)});`
         );
@@ -341,7 +342,7 @@ export function generateAlterTableStatements(
 
     if (pkChanged) {
       const nextPks = draft.columns.filter((c) => c.primaryKey).map((c) => quoteIdent(engine, c.name));
-      if (engine === 'mysql' || engine === 'mariadb') {
+      if (isMysqlFamily(engine)) {
         if (original.columns.some((c) => c.primaryKey)) {
           statements.push(`ALTER TABLE ${qDraftTable} DROP PRIMARY KEY;`);
         }
@@ -357,7 +358,7 @@ export function generateAlterTableStatements(
       for (const fk of origFks) {
         const match = draftFkMap.get(fk.name);
         if (!match || !fksEqual(fk, match)) {
-          const dropKw = engine === 'mysql' || engine === 'mariadb' ? 'DROP FOREIGN KEY' : 'DROP CONSTRAINT';
+          const dropKw = isMysqlFamily(engine) ? 'DROP FOREIGN KEY' : 'DROP CONSTRAINT';
           statements.push(`ALTER TABLE ${qDraftTable} ${dropKw} ${quoteIdent(engine, fk.name)};`);
         }
       }
@@ -381,7 +382,7 @@ export function generateAlterTableStatements(
   for (const idx of origIdxMap.values()) {
     const next = draftIdxMap.get(idx.name);
     if (!next || !indexesEqual(idx, next)) {
-      if (engine === 'mysql' || engine === 'mariadb' || engine === 'mssql') {
+      if (isMysqlFamily(engine) || engine === 'mssql') {
         statements.push(`DROP INDEX ${quoteIdent(engine, idx.name)} ON ${qDraftTable};`);
       } else {
         statements.push(`DROP INDEX IF EXISTS ${quoteIdent(engine, idx.name)};`);

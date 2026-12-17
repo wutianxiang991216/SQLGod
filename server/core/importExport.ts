@@ -19,6 +19,7 @@ function getXlsx(): typeof XlsxType {
   }
   return _xlsx!;
 }
+import { isMysqlFamily } from '../../shared/engines';
 import type {
   DatabaseEngine,
   ExportFormat,
@@ -428,7 +429,7 @@ export async function dumpDatabaseSql(
 
   if (driver.engine === 'sqlite') {
     lines.push('PRAGMA foreign_keys = OFF;', '');
-  } else if (driver.engine === 'mysql' || driver.engine === 'mariadb') {
+  } else if (isMysqlFamily(driver.engine)) {
     lines.push('SET FOREIGN_KEY_CHECKS = 0;', '');
   }
 
@@ -492,7 +493,7 @@ export async function dumpDatabaseSql(
 
   if (driver.engine === 'sqlite') {
     lines.push('PRAGMA foreign_keys = ON;');
-  } else if (driver.engine === 'mysql' || driver.engine === 'mariadb') {
+  } else if (isMysqlFamily(driver.engine)) {
     lines.push('SET FOREIGN_KEY_CHECKS = 1;');
   }
 
