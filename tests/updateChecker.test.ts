@@ -5,6 +5,8 @@ import path from 'path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   compareVersions,
+  formatNativeUpdaterError,
+  getNativeUpdaterCapability,
   isSafeHttpsUrl,
   selectReleaseAssets,
   type RawReleaseAsset,
@@ -273,5 +275,113 @@ describe('Update Checker & /api/system routes', () => {
     expect(timeoutRes.status).toBe(502);
     const timeoutJson = await timeoutRes.json();
     expect(timeoutJson.error).toContain('网络超时或受限');
+  });
+
+  it('evaluates native updater capability across platforms and packaging modes', () => {
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: true,
+        platform: 'win32',
+        isPortable: false,
+        isAppImage: false,
+        hasAppUpdateYml: true,
+      })
+    ).toEqual({ supported: true });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: true,
+        platform: 'win32',
+        isPortable: true,
+        isAppImage: false,
+        hasAppUpdateYml: true,
+      })
+    ).toEqual({ supported: false, reason: 'portable' });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: false,
+        platform: 'win32',
+        isPortable: false,
+        isAppImage: false,
+        hasAppUpdateYml: false,
+      })
+    ).toEqual({ supported: false, reason: 'dev' });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: true,
+        platform: 'win32',
+        isPortable: false,
+        isAppImage: false,
+        hasAppUpdateYml: false,
+      })
+    ).toEqual({ supported: false, reason: 'missing-config' });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: true,
+        platform: 'linux',
+        isPortable: false,
+        isAppImage: true,
+        hasAppUpdateYml: true,
+      })
+    ).toEqual({ supported: true });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: true,
+        platform: 'linux',
+        isPortable: false,
+        isAppImage: false,
+        hasAppUpdateYml: true,
+      })
+    ).toEqual({ supported: false, reason: 'linux-package' });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: true,
+        isPackaged: true,
+        platform: 'darwin',
+        isPortable: false,
+        isAppImage: false,
+        hasAppUpdateYml: true,
+      })
+    ).toEqual({ supported: false, reason: 'macos-unsigned' });
+
+    expect(
+      getNativeUpdaterCapability({
+        isElectron: false,
+        isPackaged: true,
+        platform: 'win32',
+        isPortable: false,
+        isAppImage: false,
+        hasAppUpdateYml: true,
+      })
+    ).toEqual({ supported: false, reason: 'web' });
+  });
+
+  it('formats native updater errors into clear Chinese messages', () => {
+    expect(formatNativeUpdaterError(new Error('HttpError: 404 latest.yml not found'))).toContain(
+      '自动更新清单'
+    );
+    expect(formatNativeUpdaterError(new Error('sha512 checksum mismatch'))).toContain(
+      '完整性校验失败'
+    );
+    expect(formatNativeUpdaterError(new Error('net::ERR_CONNECTION_TIMED_OUT'))).toContain(
+      '网络中断或超时'
+    );
+    expect(formatNativeUpdaterError(new Error('HTTP 403 rate limit exceeded'))).toContain(
+      '请求过于频繁'
+    );
+    expect(formatNativeUpdaterError(new Error('Unexpected disk write failure'))).toContain(
+      '下载更新失败：Unexpected disk write failure'
+    );
   });
 });

@@ -7,7 +7,12 @@ import type {
   FilterCondition,
   TableStructure,
 } from '../../shared/types';
-import type { AppVersionInfo, UpdateCheckResult } from '../../shared/update';
+import type {
+  AppVersionInfo,
+  NativeUpdateStatus,
+  UpdateCheckResult,
+  UpdaterCapability,
+} from '../../shared/update';
 import type { UserPreferences } from '../../shared/preferences';
 import { apiFetch } from '../utils/api';
 import {
@@ -117,6 +122,8 @@ interface AppState {
   updateError: string | null;
   autoCheckUpdates: boolean;
   skippedUpdateVersion: string | null;
+  nativeUpdaterCapability: UpdaterCapability;
+  nativeUpdateStatus: NativeUpdateStatus;
 
   connections: ConnectionConfig[];
   folders: string[];
@@ -158,6 +165,10 @@ interface AppState {
   }) => Promise<void>;
   skipUpdateVersion: (version: string) => void;
   setAutoCheckUpdates: (enabled: boolean) => void;
+  initNativeUpdater: () => () => void;
+  startNativeUpdateDownload: () => Promise<void>;
+  cancelNativeUpdateDownload: () => Promise<void>;
+  installNativeUpdate: () => Promise<void>;
   setModal: (m: ActiveModal) => void;
   setSelection: (sel: TreeSelection | null) => void;
   setStatusMessage: (msg: string) => void;
@@ -433,6 +444,8 @@ export const useAppStore = create<AppState>((set, get) => {
     updateError: null,
     autoCheckUpdates: initialAutoCheckUpdates,
     skippedUpdateVersion: initialSkippedUpdateVersion,
+    nativeUpdaterCapability: { supported: false, reason: 'web' },
+    nativeUpdateStatus: { phase: 'idle' },
 
     connections: [],
     folders: [],
@@ -1427,6 +1440,60 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       set({ autoCheckUpdates: enabled });
       persistPref({ autoCheckUpdates: enabled }, true);
+    },
+
+    initNativeUpdater: () => {
+      const updater = typeof window !== 'undefined' ? window.electronAPI?.updater : undefined;
+      if (!updater) return () => {};
+
+      let unmounted = false;
+      updater
+        .getCapability()
+        .then((cap) => {
+          if (!unmounted) set({ nativeUpdaterCapability: cap });
+        })
+        .catch(() => {});
+
+      updater
+        .getStatus()
+        .then((status) => {
+          if (!unmounted) set({ nativeUpdateStatus: status });
+        })
+        .catch(() => {});
+
+      const offStatus = updater.onStatus((status) => {
+        if (unmounted) return;
+        const prevPhase = get().nativeUpdateStatus.phase;
+        set({ nativeUpdateStatus: status });
+        if (
+          prevPhase !== 'downloaded' &&
+          status.phase === 'downloaded' &&
+          get().modal?.type !== 'update'
+        ) {
+          get().notify(
+            'success',
+            '更新已下载完成',
+            '点击右上角「重启更新」即可安装新版本。'
+          );
+        }
+      });
+
+      return () => {
+        unmounted = true;
+        offStatus();
+      };
+    },
+
+    startNativeUpdateDownload: async () => {
+      await window.electronAPI?.updater?.download();
+    },
+
+    cancelNativeUpdateDownload: async () => {
+      await window.electronAPI?.updater?.cancel();
+    },
+
+    installNativeUpdate: async () => {
+      await window.electronAPI?.updater?.install();
     },
   };
 });

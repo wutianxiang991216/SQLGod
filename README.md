@@ -56,6 +56,7 @@
   - 浅色 / 深色双主题、全局缩放（`75%–150%`）、可拖拽分栏与窄窗口自适应折叠
   - 应用内外观与字体偏好设置（`Ctrl+,`，支持 UI / 编辑器 / 数据网格独立调字体与字号）
   - 支持免安装轻量托盘启动器（`SQLGod-<version>-windows-x64-lite.exe`）共享系统浏览器内核
+- 支持应用内自动检查更新与混合式升级：Windows NSIS 安装版与 Linux AppImage 可在软件内下载、校验并一键重启更新（支持后台下载与取消）；macOS（未签名）、Windows 便携版 / 轻量版与 Linux `.deb` / `.rpm` 自动回退至浏览器下载
 
 ---
 
@@ -85,10 +86,10 @@ npm run build
 ### Windows 本地打包
 
 ```bash
-# 生成独立安装版 (SQLGod-1.2.1-windows-x64-setup.exe) 与便携版 (SQLGod-1.2.1-windows-x64-portable.exe)
+# 生成独立安装版 (SQLGod-1.3.0-windows-x64-setup.exe) 与便携版 (SQLGod-1.3.0-windows-x64-portable.exe)
 npm run package:win
 
-# 编译轻量托盘启动器 (SQLGod-1.2.1-windows-x64-lite.exe，需搭配本机 Node.js 与构建后的源码目录使用)
+# 编译轻量托盘启动器 (SQLGod-1.3.0-windows-x64-lite.exe，需搭配本机 Node.js 与构建后的源码目录使用)
 npm run package:lite
 ```
 
@@ -115,7 +116,7 @@ npm run package:linux
 ### GitHub Actions 自动构建与 Release 发布
 
 仓库已配置 [`.github/workflows/release.yml`](.github/workflows/release.yml)，并在 [`CHANGELOG.md`](CHANGELOG.md) 中维护各版本详细更新说明，支持两条触发路径：
-1. **推送版本标签自动发布**：执行 `git tag v1.2.1` 并 `git push origin v1.2.1` 后，云端会并行构建 Windows（x64 `.exe`）、macOS（`arm64` / `x64` `.dmg` 与 `.zip`）以及 Linux（x64 `.AppImage` / `.deb` / `.rpm`），所有包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>` 命名规范，并由 [`scripts/extract-release-notes.mjs`](scripts/extract-release-notes.mjs) 自动从 `CHANGELOG.md` 提取当期详细更新说明、安装包清单与首次启动提示一并发布。
+1. **推送版本标签自动发布**：执行 `git tag v1.3.0` 并 `git push origin v1.3.0` 后，云端会并行构建 Windows（x64 `.exe` 及 `.blockmap` / `latest.yml`）、macOS（`arm64` / `x64` `.dmg` 与 `.zip`）以及 Linux（x64 `.AppImage` / `.deb` / `.rpm` 及 `latest-linux.yml`），所有包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>` 命名规范，并由 [`scripts/extract-release-notes.mjs`](scripts/extract-release-notes.mjs) 自动从 `CHANGELOG.md` 提取当期详细更新说明、安装包清单与首次启动提示一并发布。
 2. **手动试构建**：在 GitHub 仓库的 **Actions → Release → Run workflow** 点击触发，可在不发布 Release 的情况下先验证三端跨平台构建并下载测试产物。
 
 > **提示**：由于打包后的 `.exe` / `.dmg` / `.AppImage` / `.deb` / `.rpm` 文件体积较大，`.gitignore` 已默认排除 `release/`、`release-latest/`、`release-*/`、`*.exe`、`*.dmg`、`*.pkg`、`*.AppImage`、`*.deb`、`*.rpm`、`release-notes.md` 与 `node_modules/`，请通过 **GitHub Releases** 或 Actions 产物下载安装包。

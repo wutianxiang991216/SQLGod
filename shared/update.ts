@@ -249,3 +249,77 @@ export function selectReleaseAssets(
     assets: sortedAssets,
   };
 }
+
+export type NativeUpdatePhase = 'idle' | 'checking' | 'downloading' | 'downloaded' | 'error';
+
+export interface NativeUpdateStatus {
+  phase: NativeUpdatePhase;
+  version?: string;
+  percent?: number;
+  transferred?: number;
+  total?: number;
+  bytesPerSecond?: number;
+  message?: string;
+}
+
+export type NativeUpdaterReason =
+  | 'web'
+  | 'dev'
+  | 'portable'
+  | 'macos-unsigned'
+  | 'linux-package'
+  | 'missing-config'
+  | 'unsupported';
+
+export interface UpdaterCapability {
+  supported: boolean;
+  reason?: NativeUpdaterReason;
+}
+
+export function getNativeUpdaterCapability(opts: {
+  isElectron: boolean;
+  isPackaged: boolean;
+  platform: string;
+  isPortable: boolean;
+  isAppImage: boolean;
+  hasAppUpdateYml: boolean;
+}): UpdaterCapability {
+  if (!opts.isElectron) return { supported: false, reason: 'web' };
+  if (!opts.isPackaged) return { supported: false, reason: 'dev' };
+
+  if (opts.platform === 'win32') {
+    if (opts.isPortable) return { supported: false, reason: 'portable' };
+    if (!opts.hasAppUpdateYml) return { supported: false, reason: 'missing-config' };
+    return { supported: true };
+  }
+
+  if (opts.platform === 'linux') {
+    if (!opts.isAppImage) return { supported: false, reason: 'linux-package' };
+    if (!opts.hasAppUpdateYml) return { supported: false, reason: 'missing-config' };
+    return { supported: true };
+  }
+
+  if (opts.platform === 'darwin') {
+    return { supported: false, reason: 'macos-unsigned' };
+  }
+
+  return { supported: false, reason: 'unsupported' };
+}
+
+const NATIVE_UPDATER_ERROR_RULES: Array<[RegExp, string]> = [
+  [/(404|latest\.yml|latest-linux\.yml|app-update\.yml|cannot find.*release)/i, '该版本暂未提供自动更新清单，请稍后重试或改用浏览器下载。'],
+  [/(sha512|checksum|integrity|mismatch)/i, '安装包完整性校验失败，请重试或改用浏览器下载。'],
+  [/(403|429|rate limit)/i, 'GitHub 下载请求过于频繁，请稍后重试或改用浏览器下载。'],
+  [/(timeout|timed out|etimedout|econnreset|enotfound|econnrefused|net::|fetch failed|network)/i, '下载更新失败（网络中断或超时），请重试或改用浏览器下载。'],
+];
+
+export function formatNativeUpdaterError(raw: unknown): string {
+  const msg = (raw instanceof Error ? raw.message : String(raw ?? ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+  for (const [pattern, friendly] of NATIVE_UPDATER_ERROR_RULES) {
+    if (pattern.test(msg)) return friendly;
+  }
+  const clipped = msg.length > 160 ? `${msg.slice(0, 157)}...` : msg;
+  return clipped ? `下载更新失败：${clipped}` : '下载更新失败，请重试或改用浏览器下载。';
+}

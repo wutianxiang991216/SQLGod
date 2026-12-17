@@ -169,9 +169,14 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     updateChecking,
     updateError,
     autoCheckUpdates,
+    nativeUpdaterCapability,
+    nativeUpdateStatus,
     checkForUpdates,
     skipUpdateVersion,
     setAutoCheckUpdates,
+    startNativeUpdateDownload,
+    cancelNativeUpdateDownload,
+    installNativeUpdate,
   } = useAppStore();
 
   const [showAllAssets, setShowAllAssets] = useState(false);
@@ -188,13 +193,30 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const currentVer = updateInfo?.currentVersion || appVersion || '1.2.1';
+  const currentVer = updateInfo?.currentVersion || appVersion || '1.3.0';
+  const nativePhase = nativeUpdateStatus.phase;
+  const isNativeActive =
+    nativePhase === 'checking' || nativePhase === 'downloading' || nativePhase === 'downloaded';
+  const nativeVer = nativeUpdateStatus.version || updateInfo?.latestVersion || '';
   const hasUpdate = Boolean(!updateChecking && !updateError && updateInfo?.hasUpdate);
   const isUpToDate = Boolean(!updateChecking && !updateError && updateInfo && !updateInfo.hasUpdate);
   const publishedDate = formatPublishedDate(updateInfo?.publishedAt);
   const checkedAtLabel = formatCheckTime(updateInfo?.checkedAt);
   const primaryDownloadUrl =
     updateInfo?.recommendedAsset?.downloadUrl || updateInfo?.releaseUrl || FALLBACK_RELEASES_URL;
+
+  const fallbackDownloadNote = (() => {
+    switch (nativeUpdaterCapability.reason) {
+      case 'macos-unsigned':
+        return 'macOS 未签名版不支持原地静默替换，请点击下载 .dmg 后手动拖入「应用程序」覆盖。';
+      case 'portable':
+        return '便携版不支持自动覆盖安装，请点击在浏览器下载新版替换。';
+      case 'linux-package':
+        return '当前 Linux 系统包（.deb/.rpm）请点击下载后覆盖安装。';
+      default:
+        return '点击下载后将在默认浏览器中打开对应安装包，安装覆盖不会丢失本地连接与配置。';
+    }
+  })();
 
   return (
     <div
@@ -236,7 +258,115 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {updateChecking && (
+          {isNativeActive && (
+            <div className="space-y-3">
+              {nativePhase === 'checking' && (
+                <div
+                  className="p-4 rounded-[10px] border flex items-center gap-3"
+                  style={{
+                    background: 'var(--nv-bg-panel)',
+                    borderColor: 'var(--nv-border)',
+                  }}
+                >
+                  <Loader2 size={20} className="animate-spin shrink-0" style={{ color: 'var(--nv-accent)' }} />
+                  <div>
+                    <div className="text-[13px] font-semibold">正在获取更新清单与校验信息...</div>
+                    <div className="text-[11.5px]" style={{ color: 'var(--nv-text-muted)' }}>
+                      准备从 GitHub 下载 SQLGod {nativeVer ? `v${nativeVer}` : '最新版本'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {nativePhase === 'downloading' && (
+                <div
+                  data-testid="update-download-progress"
+                  className="p-3.5 rounded-[10px] border space-y-2.5"
+                  style={{
+                    background: 'var(--nv-bg-panel)',
+                    borderColor: 'color-mix(in srgb, var(--nv-accent) 36%, var(--nv-border))',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[13px] font-semibold flex items-center gap-1.5">
+                      <Loader2 size={14} className="animate-spin" style={{ color: 'var(--nv-accent)' }} />
+                      <span>正在下载 SQLGod {nativeVer ? `v${nativeVer}` : ''}</span>
+                    </div>
+                    <span className="nv-mono text-[12px] font-semibold" style={{ color: 'var(--nv-accent)' }}>
+                      {(nativeUpdateStatus.percent || 0).toFixed(1)}%
+                    </span>
+                  </div>
+
+                  <div
+                    className="w-full h-2 rounded-full overflow-hidden"
+                    style={{ background: 'var(--nv-bg-toolbar-hover)' }}
+                  >
+                    <div
+                      className="h-full rounded-full transition-all duration-150"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, nativeUpdateStatus.percent || 0))}%`,
+                        background: 'var(--nv-accent)',
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    className="flex items-center justify-between text-[11px] nv-mono"
+                    style={{ color: 'var(--nv-text-muted)' }}
+                  >
+                    <span>
+                      {nativeUpdateStatus.total && nativeUpdateStatus.total > 0
+                        ? `${formatBytes(nativeUpdateStatus.transferred)} / ${formatBytes(nativeUpdateStatus.total)}`
+                        : '正在连接下载节点...'}
+                    </span>
+                    <span>
+                      {nativeUpdateStatus.bytesPerSecond && nativeUpdateStatus.bytesPerSecond > 0
+                        ? `${formatBytes(nativeUpdateStatus.bytesPerSecond)}/s`
+                        : ''}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {nativePhase === 'downloaded' && (
+                <div
+                  data-testid="update-downloaded-banner"
+                  className="p-3.5 rounded-[10px] border space-y-1.5"
+                  style={{
+                    background: 'color-mix(in srgb, var(--nv-green) 12%, var(--nv-bg-panel))',
+                    borderColor: 'color-mix(in srgb, var(--nv-green) 45%, transparent)',
+                  }}
+                >
+                  <div className="text-[13.5px] font-semibold flex items-center gap-2">
+                    <CheckCircle2 size={16} style={{ color: 'var(--nv-green)' }} />
+                    <span>SQLGod {nativeVer ? `v${nativeVer}` : ''} 已下载完成并校验通过</span>
+                  </div>
+                  <div className="text-[12px] leading-relaxed" style={{ color: 'var(--nv-text-secondary)' }}>
+                    点击下方「立即重启并更新」将自动关闭软件、静默安装新版本并重新启动（保留连接与字体设置）。
+                  </div>
+                </div>
+              )}
+
+              {updateInfo?.releaseNotes.trim() && (
+                <div
+                  className="p-3 rounded-[10px] border space-y-1.5"
+                  style={{
+                    background: 'var(--nv-bg-panel)',
+                    borderColor: 'var(--nv-border)',
+                  }}
+                >
+                  <div className="text-[11.5px] font-semibold" style={{ color: 'var(--nv-text-secondary)' }}>
+                    更新内容说明
+                  </div>
+                  <div className="max-h-[200px] overflow-y-auto pr-1">
+                    <ReleaseNotesView notes={updateInfo.releaseNotes} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {!isNativeActive && updateChecking && (
             <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-center">
               <Loader2 size={24} className="animate-spin" style={{ color: 'var(--nv-accent)' }} />
               <div className="text-[13px] font-medium">正在检查 GitHub 最新版本...</div>
@@ -246,7 +376,7 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
           )}
 
-          {!updateChecking && updateError && (
+          {!isNativeActive && !updateChecking && updateError && (
             <div
               className="p-3.5 rounded-[10px] border space-y-3"
               style={{
@@ -290,7 +420,7 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </div>
           )}
 
-          {hasUpdate && updateInfo && (
+          {!isNativeActive && hasUpdate && updateInfo && (
             <>
               <div
                 className="p-3.5 rounded-[10px] border flex flex-wrap items-center justify-between gap-2"
@@ -343,10 +473,49 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 </div>
               </div>
 
-              {/* Plan A notice */}
-              <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--nv-text-muted)' }}>
-                点击下载后将在默认浏览器中打开对应安装包，安装覆盖不会丢失本地连接与配置。
-              </div>
+              {/* Native download fallback error or Plan A notice */}
+              {nativeUpdaterCapability.supported && nativePhase === 'error' ? (
+                <div
+                  className="p-3 rounded-[10px] border space-y-2"
+                  style={{
+                    background: 'var(--nv-bg-panel)',
+                    borderColor: 'color-mix(in srgb, var(--nv-amber) 45%, var(--nv-border))',
+                  }}
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertCircle size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--nv-amber)' }} />
+                    <div className="text-[12px] leading-relaxed" style={{ color: 'var(--nv-text-secondary)' }}>
+                      {nativeUpdateStatus.message || '软件内下载更新失败，请重试或改用浏览器下载。'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void startNativeUpdateDownload();
+                      }}
+                      className="nv-btn"
+                    >
+                      <RefreshCw size={12} /> 重试应用内下载
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void openExternalUrl(primaryDownloadUrl);
+                      }}
+                      className="nv-btn nv-btn-primary"
+                    >
+                      <ExternalLink size={12} /> 改用浏览器下载
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-[11.5px] leading-relaxed" style={{ color: 'var(--nv-text-muted)' }}>
+                  {nativeUpdaterCapability.supported
+                    ? '将在软件内自动下载并校验安装包，下载完成后点击「立即重启并更新」即可静默安装并重启（不会丢失本地连接与配置）。'
+                    : fallbackDownloadNote}
+                </div>
+              )}
 
               {/* Recommended asset download card */}
               {updateInfo.recommendedAsset && (
@@ -456,7 +625,7 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             </>
           )}
 
-          {isUpToDate && updateInfo && (
+          {!isNativeActive && isUpToDate && updateInfo && (
             <div className="space-y-3">
               <div
                 className="p-4 rounded-[10px] border flex flex-col items-center text-center gap-2"
@@ -533,7 +702,48 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </label>
 
           <div className="flex items-center gap-2">
-            {hasUpdate && updateInfo ? (
+            {nativePhase === 'downloaded' ? (
+              <>
+                <button type="button" onClick={onClose} className="nv-btn">
+                  稍后重启
+                </button>
+                <button
+                  type="button"
+                  data-testid="update-install-restart-btn"
+                  onClick={() => {
+                    void installNativeUpdate();
+                  }}
+                  className="nv-btn nv-btn-primary"
+                >
+                  <RefreshCw size={12} /> 立即重启并更新
+                </button>
+              </>
+            ) : nativePhase === 'downloading' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void cancelNativeUpdateDownload();
+                  }}
+                  className="nv-btn"
+                >
+                  取消下载
+                </button>
+                <button type="button" onClick={onClose} className="nv-btn nv-btn-primary">
+                  后台下载
+                </button>
+              </>
+            ) : nativePhase === 'checking' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void cancelNativeUpdateDownload();
+                }}
+                className="nv-btn"
+              >
+                取消
+              </button>
+            ) : hasUpdate && updateInfo ? (
               <>
                 <button
                   type="button"
@@ -551,15 +761,31 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
                 >
                   稍后提醒
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void openExternalUrl(primaryDownloadUrl);
-                  }}
-                  className="nv-btn nv-btn-primary"
-                >
-                  <Download size={12} /> 立即下载
-                </button>
+                {nativeUpdaterCapability.supported && nativePhase !== 'error' ? (
+                  <button
+                    type="button"
+                    data-testid="update-native-download-btn"
+                    onClick={() => {
+                      void startNativeUpdateDownload();
+                    }}
+                    className="nv-btn nv-btn-primary"
+                  >
+                    <Download size={12} /> 软件内下载更新
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void openExternalUrl(primaryDownloadUrl);
+                    }}
+                    className="nv-btn nv-btn-primary"
+                  >
+                    <Download size={12} />{' '}
+                    {nativeUpdaterCapability.supported && nativePhase === 'error'
+                      ? '改用浏览器下载'
+                      : '立即下载'}
+                  </button>
+                )}
               </>
             ) : (
               <>

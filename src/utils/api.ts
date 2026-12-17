@@ -1,4 +1,17 @@
-import { isSafeHttpsUrl } from '../../shared/update';
+import {
+  isSafeHttpsUrl,
+  type NativeUpdateStatus,
+  type UpdaterCapability,
+} from '../../shared/update';
+
+export interface ElectronUpdaterBridge {
+  getCapability: () => Promise<UpdaterCapability>;
+  getStatus: () => Promise<NativeUpdateStatus>;
+  download: () => Promise<{ ok: boolean; status: NativeUpdateStatus }>;
+  cancel: () => Promise<{ ok: boolean }>;
+  install: () => Promise<{ ok: boolean }>;
+  onStatus: (listener: (status: NativeUpdateStatus) => void) => () => void;
+}
 
 export interface ElectronApiBridge {
   isElectron: boolean;
@@ -21,6 +34,7 @@ export interface ElectronApiBridge {
   getZoomFactor?: () => number;
   openExternal?: (url: string) => Promise<boolean>;
   onCheckForUpdates?: (listener: () => void) => () => void;
+  updater?: ElectronUpdaterBridge;
 }
 
 declare global {

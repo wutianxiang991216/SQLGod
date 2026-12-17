@@ -197,12 +197,14 @@ export const App: React.FC = () => {
     const offMenuCheck = window.electronAPI?.onCheckForUpdates?.(() => {
       void useAppStore.getState().checkForUpdates({ manual: true, force: true, openModal: true });
     });
+    const offUpdater = useAppStore.getState().initNativeUpdater();
 
     return () => {
       cancelled = true;
       if (startupTimer !== null) window.clearTimeout(startupTimer);
       window.clearInterval(periodicTimer);
       offMenuCheck?.();
+      offUpdater();
     };
   }, []);
 

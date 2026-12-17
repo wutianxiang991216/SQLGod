@@ -2,6 +2,17 @@
 
 本文件记录 **SQLGod** 各正式版本的功能新增、体验优化与问题修复；语义化版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.3.0] - 2026-12-17
+
+### ✨ 新增功能
+- **混合式软件内自动更新（`electron-updater` + 浏览器下载回退）**
+  - **Windows 安装版（NSIS）与 Linux AppImage**：支持在「软件更新」弹窗中点击「软件内下载更新」，实时展示下载百分比、已下载/总大小与下载速度，支持「取消下载」或「后台下载」（顶部角标同步切换为 `准备更新...` / `下载中 N%` / `重启更新 v...`）；下载完成后自动执行 SHA-512 完整性校验，并提供「稍后重启」与「立即重启并更新」一键静默安装并重启（安装前自动清理本地连接与内嵌服务资源，避免退出拦截）。
+  - **其他安装形态平滑回退**：macOS（未签名）、Windows 便携版 / 轻量版、Linux `.deb` / `.rpm` 以及开发模式 / Web 版继续使用默认浏览器下载，并在弹窗中展示对应的原因说明；应用内下载发生异常时支持「重试应用内下载」或「改用浏览器下载」。
+  - **发布产物补齐与元数据配置**：在 `package.json` 中配置 GitHub `publish` 源并设置 `build.win.verifyUpdateCodeSignature: false`（跳过未签名证书校验，保留 SHA-512 校验）；`.github/workflows/release.yml` 在发布时同步上传 Windows `*.blockmap` / `latest.yml` 与 Linux `latest-linux.yml`。
+  - **首次升级提示**：由于 `v1.2.x` 及更早版本尚未内置 `electron-updater`，请先手动安装一次 `v1.3.0`（Windows `setup.exe` 或 Linux `AppImage`）；从 `v1.3.1+` 起即可全程在软件内完成下载、安装与重启更新。
+
+---
+
 ## [1.2.1] - 2026-12-17
 
 ### 🐛 问题修复与体验优化

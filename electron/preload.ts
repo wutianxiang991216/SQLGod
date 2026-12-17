@@ -28,4 +28,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.removeListener('app:check-for-updates', handler);
     };
   },
+  updater: {
+    getCapability: () => ipcRenderer.invoke('updater:getCapability'),
+    getStatus: () => ipcRenderer.invoke('updater:getStatus'),
+    download: () => ipcRenderer.invoke('updater:download'),
+    cancel: () => ipcRenderer.invoke('updater:cancel'),
+    install: () => ipcRenderer.invoke('updater:install'),
+    onStatus: (listener: (status: unknown) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, status: unknown) => listener(status);
+      ipcRenderer.on('updater:status', handler);
+      return () => {
+        ipcRenderer.removeListener('updater:status', handler);
+      };
+    },
+  },
 });

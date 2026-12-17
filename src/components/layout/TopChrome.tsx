@@ -77,6 +77,7 @@ export const TopChrome: React.FC = () => {
     notify,
     appVersion,
     updateInfo,
+    nativeUpdateStatus,
     skippedUpdateVersion,
     checkForUpdates,
   } = useAppStore();
@@ -327,7 +328,7 @@ export const TopChrome: React.FC = () => {
         {
           label: appVersion ? `关于 SQLGod (v${appVersion})` : '关于 SQLGod',
           action: () =>
-            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.2.1'} · 多引擎数据库管理工具`),
+            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.3.0'} · 多引擎数据库管理工具`),
         },
         {
           label: '快捷键说明',
@@ -472,20 +473,45 @@ export const TopChrome: React.FC = () => {
         </div>
 
         <div className="nv-no-drag flex items-center gap-1.5">
-          {updateInfo?.hasUpdate && updateInfo.latestVersion !== skippedUpdateVersion && (
+          {(nativeUpdateStatus.phase === 'downloaded' ||
+            nativeUpdateStatus.phase === 'downloading' ||
+            nativeUpdateStatus.phase === 'checking' ||
+            (updateInfo?.hasUpdate && updateInfo.latestVersion !== skippedUpdateVersion)) && (
             <button
               data-testid="update-available-badge"
               onClick={() => setModal({ type: 'update' })}
-              title={`发现新版本 v${updateInfo.latestVersion}，点击查看更新说明`}
+              title={
+                nativeUpdateStatus.phase === 'downloaded'
+                  ? '新版本已下载完成，点击立即重启并更新'
+                  : nativeUpdateStatus.phase === 'downloading'
+                    ? '正在后台下载更新包，点击查看进度'
+                    : `发现新版本 v${updateInfo?.latestVersion || ''}，点击查看更新说明`
+              }
               className="flex items-center gap-1 px-2.5 h-6 rounded-full text-[11px] font-medium cursor-pointer transition-all hover:brightness-95"
-              style={{
-                background: 'var(--nv-accent-soft)',
-                color: 'var(--nv-accent)',
-                border: '1px solid color-mix(in srgb, var(--nv-accent) 30%, transparent)',
-              }}
+              style={
+                nativeUpdateStatus.phase === 'downloaded'
+                  ? {
+                      background: 'color-mix(in srgb, var(--nv-green) 16%, transparent)',
+                      color: 'var(--nv-green)',
+                      border: '1px solid color-mix(in srgb, var(--nv-green) 42%, transparent)',
+                    }
+                  : {
+                      background: 'var(--nv-accent-soft)',
+                      color: 'var(--nv-accent)',
+                      border: '1px solid color-mix(in srgb, var(--nv-accent) 30%, transparent)',
+                    }
+              }
             >
               <Download size={12} />
-              <span>新版本 v{updateInfo.latestVersion}</span>
+              <span>
+                {nativeUpdateStatus.phase === 'downloaded'
+                  ? `重启更新 v${nativeUpdateStatus.version || updateInfo?.latestVersion || ''}`
+                  : nativeUpdateStatus.phase === 'downloading'
+                    ? `下载中 ${Math.round(nativeUpdateStatus.percent || 0)}%`
+                    : nativeUpdateStatus.phase === 'checking'
+                      ? '准备更新...'
+                      : `新版本 v${updateInfo?.latestVersion || ''}`}
+              </span>
             </button>
           )}
 

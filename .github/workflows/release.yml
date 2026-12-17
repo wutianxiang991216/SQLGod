@@ -50,13 +50,16 @@ jobs:
           if (Test-Path 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe') {
             node scripts/build-lite-launcher.mjs
           }
-          Get-ChildItem release\*.exe | Select-Object Name, Length
+          Get-ChildItem release\*.exe, release\*.blockmap, release\latest.yml -ErrorAction SilentlyContinue | Select-Object Name, Length
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4
         with:
           name: release-windows
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
           if-no-files-found: error
 
   build-macos:
@@ -157,7 +160,7 @@ jobs:
         run: |
           npm run build
           npx electron-builder --linux --x64 --publish never
-          ls -lh release/*.AppImage release/*.deb release/*.rpm
+          ls -lh release/*.AppImage release/*.deb release/*.rpm release/latest-linux.yml
 
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
@@ -167,6 +170,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             release/*.rpm
+            release/latest-linux.yml
           if-no-files-found: error
 
   publish-release:

@@ -15,6 +15,7 @@ import { isSafeHttpsUrl } from '../shared/update';
 import { connectionManager } from '../server/drivers/connectionManager';
 import { stopAutomationScheduler } from '../server/core/automationManager';
 import { startServer } from '../server/index';
+import { registerAutoUpdater } from './updater';
 
 const isMac = process.platform === 'darwin';
 const isLinux = process.platform === 'linux';
@@ -265,6 +266,14 @@ ipcMain.handle(
     return { filePath: res.filePath };
   }
 );
+
+registerAutoUpdater({
+  getMainWindow: () => mainWindow,
+  onBeforeInstall: async () => {
+    isQuitting = true;
+    await cleanupResources();
+  },
+});
 
 if (!isMac) {
   app.disableHardwareAcceleration();
