@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Build outputs & packaged binaries
+dist/
+dist-electron/
+release/
+release-latest/
+*.exe
+*.blockmap
+*.yml
+!/.github/**/*.yml
+
+# Local machine config, logs & secrets
+.npmrc
+*.log
+npm-debug.log*
+.env
+.env.*
+
+# OS, IDE & TypeScript caches
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tsbuildinfo
+
+# Local databases & temporary files
+*.db
+*.sqlite
+*.sqlite3

@@ -1,0 +1,502 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Download,
+  Edit3,
+  Eye,
+  LayoutGrid,
+  List,
+  Plus,
+  RefreshCw,
+  Search,
+  Table2,
+  Trash2,
+  Upload,
+  Zap,
+} from 'lucide-react';
+import { useAppStore } from '../../store/useAppStore';
+import { apiFetch, formatBytes } from '../../utils/api';
+
+export const ObjectsView: React.FC = () => {
+  const {
+    connections,
+    openIds,
+    databasesByConn,
+    summaryByConnDb,
+    selection,
+    openConnection,
+    loadDatabaseSummary,
+    openTableTab,
+    openTableDesignTab,
+    openQueryTab,
+    openRedisTab,
+    openEsConsoleTab,
+    setSelection,
+    setModal,
+    notify,
+  } = useAppStore();
+
+  const [viewMode, setViewMode] = useState<'details' | 'grid'>('details');
+  const [search, setSearch] = useState('');
+  const [selectedRow, setSelectedRow] = useState<string | null>(null);
+
+  const activeConnId = selection?.connectionId || connections[0]?.id;
+  const activeConn = connections.find((c) => c.id === activeConnId);
+  const dbs = activeConnId ? databasesByConn[activeConnId] || [] : [];
+  const activeDb =
+    selection?.database ||
+    (activeConn?.engine === 'sqlite' ? 'main' : dbs[0]?.name || activeConn?.database || 'main');
+
+  const summary =
+    activeConnId && activeDb
+      ? summaryByConnDb[`${activeConnId}::${activeDb}`]
+      : undefined;
+
+  const category = selection?.category || 'tables';
+
+  const items = useMemo(() => {
+    if (!summary) return [];
+    const q = search.trim().toLowerCase();
+    if (category === 'views') {
+      return summary.views
+        .filter((v) => !q || v.name.toLowerCase().includes(q))
+        .map((v) => ({
+          kind: 'view' as const,
+          name: v.name,
+          schema: v.schema,
+          rows: '-',
+          engine: 'VIEW',
+          size: '-',
+          comment: v.definition?.slice(0, 80) || '',
+        }));
+    }
+    if (category === 'triggers') {
+      return summary.triggers
+        .filter((t) => !q || t.name.toLowerCase().includes(q))
+        .map((t) => ({
+          kind: 'trigger' as const,
+          name: t.name,
+          schema: undefined,
+          rows: '-',
+          engine: `${t.timing} ${t.event}`,
+          size: '-',
+          comment: `On ${t.tableName}`,
+        }));
+    }
+    if (category === 'functions') {
+      return summary.functions
+        .filter((f) => !q || f.name.toLowerCase().includes(q))
+        .map((f) => ({
+          kind: 'function' as const,
+          name: f.name,
+          schema: f.schema,
+          rows: '-',
+          engine: f.type,
+          size: '-',
+          comment: f.returnType || '',
+        }));
+    }
+    return summary.tables
+      .filter((t) => !q || t.name.toLowerCase().includes(q))
+      .map((t) => ({
+        kind: 'table' as const,
+        name: t.name,
+        schema: t.schema,
+        rows: t.rowCount !== undefined ? String(t.rowCount) : '-',
+        engine: t.engine || '-',
+        size: formatBytes(t.dataLength),
+        comment: t.comment || '',
+      }));
+  }, [summary, category, search]);
+
+  const handleOpenSelected = (name?: string, schema?: string) => {
+    if (!activeConnId || !activeDb || !name) return;
+    if (activeConn?.engine === 'redis') {
+      openRedisTab(activeConnId, activeDb);
+      return;
+    }
+    if (category === 'tables' || category === 'views') {
+      openTableTab(activeConnId, activeDb, name, schema);
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    if (!activeConnId || !activeDb || !selectedRow || category !== 'tables') return;
+    if (!window.confirm(`确定永久删除表 "${selectedRow}" 吗？`)) return;
+    try {
+      await apiFetch(
+        `/api/objects/${activeConnId}/${encodeURIComponent(activeDb)}/tables/${encodeURIComponent(selectedRow)}`,
+        { method: 'DELETE' }
+      );
+      await loadDatabaseSummary(activeConnId, activeDb);
+      setSelectedRow(null);
+      notify('success', '表已删除', selectedRow);
+    } catch (err) {
+      notify('error', '删除表失败', err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  if (!activeConn) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+        <Table2 size={42} className="mb-3 opacity-30" />
+        <div className="text-[14px] font-semibold mb-1">欢迎使用 SQLGod</div>
+        <div className="text-[12px] mb-4" style={{ color: 'var(--nv-text-secondary)' }}>
+          请先新建数据库连接，或在左侧连接树中打开已有连接。
+        </div>
+        <button
+          onClick={() => setModal({ type: 'connection' })}
+          className="nv-btn nv-btn-primary"
+        >
+          <Plus size={13} />
+          新建连接
+        </button>
+      </div>
+    );
+  }
+
+  const isConnOpen = openIds.includes(activeConn.id);
+
+  return (
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
+      {/* Sub-toolbar matching Navicat Objects toolbar */}
+      <div
+        style={{
+          background: 'var(--nv-bg-panel)',
+          borderBottom: '1px solid var(--nv-border)',
+        }}
+        className="px-2.5 py-1.5 flex items-center justify-between gap-2 shrink-0 flex-wrap"
+      >
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            disabled={!selectedRow || (category !== 'tables' && category !== 'views')}
+            onClick={() => {
+              const found = items.find((i) => i.name === selectedRow);
+              handleOpenSelected(found?.name, found?.schema);
+            }}
+            className="nv-btn"
+          >
+            <Table2 size={13} />
+            打开
+          </button>
+
+          <button
+            disabled={!selectedRow || category !== 'tables'}
+            onClick={() => {
+              const found = items.find((i) => i.name === selectedRow);
+              if (found && activeConnId) {
+                openTableDesignTab(activeConnId, activeDb, found.name, found.schema);
+              }
+            }}
+            className="nv-btn"
+          >
+            <Edit3 size={13} />
+            设计表
+          </button>
+
+          <button
+            disabled={!isConnOpen}
+            onClick={() => activeConnId && openTableDesignTab(activeConnId, activeDb)}
+            className="nv-btn"
+          >
+            <Plus size={13} />
+            新建表
+          </button>
+
+          <button
+            disabled={!selectedRow || category !== 'tables'}
+            onClick={handleDeleteSelected}
+            className="nv-btn"
+          >
+            <Trash2 size={13} />
+            删除
+          </button>
+
+          <div className="h-4 mx-0.5" style={{ borderLeft: '1px solid var(--nv-border)' }} />
+
+          <button
+            disabled={!isConnOpen}
+            onClick={() =>
+              activeConnId &&
+              setModal({
+                type: 'import',
+                connectionId: activeConnId,
+                database: activeDb,
+                tableName: selectedRow || undefined,
+              })
+            }
+            className="nv-btn"
+          >
+            <Upload size={13} />
+            导入
+          </button>
+
+          <button
+            disabled={!isConnOpen || !selectedRow}
+            onClick={() =>
+              activeConnId &&
+              setModal({
+                type: 'export',
+                connectionId: activeConnId,
+                database: activeDb,
+                tableName: selectedRow || undefined,
+              })
+            }
+            className="nv-btn"
+          >
+            <Download size={13} />
+            导出
+          </button>
+
+          <button
+            disabled={!isConnOpen}
+            onClick={() =>
+              activeConnId && loadDatabaseSummary(activeConnId, activeDb)
+            }
+            className="nv-btn"
+          >
+            <RefreshCw size={13} />
+            刷新
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search
+              size={12}
+              className="absolute left-2 top-1.5 pointer-events-none"
+              style={{ color: 'var(--nv-text-muted)' }}
+            />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={`筛选${category === 'views' ? '视图' : category === 'functions' ? '函数' : category === 'triggers' ? '触发器' : '表'}...`}
+              className="nv-input pl-6 w-44"
+            />
+          </div>
+
+          <div className="nv-segmented">
+            <button
+              onClick={() => setViewMode('details')}
+              title="详细信息视图"
+              className={`nv-segmented-btn ${viewMode === 'details' ? 'active' : ''}`}
+            >
+              <List size={13} />
+            </button>
+            <button
+              onClick={() => setViewMode('grid')}
+              title="图标网格视图"
+              className={`nv-segmented-btn ${viewMode === 'grid' ? 'active' : ''}`}
+            >
+              <LayoutGrid size={13} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Category segmented strip */}
+      <div
+        style={{
+          background: 'var(--nv-bg-chrome)',
+          borderBottom: '1px solid var(--nv-border)',
+        }}
+        className="px-3 h-8 flex items-center justify-between text-[11.5px] shrink-0"
+      >
+        <div className="flex items-center gap-1">
+          {(
+            [
+              ['tables', '表'],
+              ['views', '视图'],
+              ['functions', '函数'],
+              ['triggers', '触发器'],
+            ] as const
+          ).map(([cat, label]) => {
+            const active = category === cat;
+            return (
+              <button
+                key={cat}
+                onClick={() =>
+                  setSelection({
+                    type: 'category',
+                    connectionId: activeConn.id,
+                    database: activeDb,
+                    category: cat,
+                  })
+                }
+                className="px-2.5 py-0.5 rounded-[6px] cursor-pointer transition-colors"
+                style={{
+                  background: active ? 'var(--nv-accent-soft)' : 'transparent',
+                  color: active ? 'var(--nv-accent)' : 'var(--nv-text-secondary)',
+                  fontWeight: active ? 600 : 400,
+                }}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-3">
+          {activeConn.engine === 'elasticsearch' && (
+            <button
+              data-testid="objects-open-es-console-btn"
+              onClick={() => openEsConsoleTab(activeConn.id)}
+              className="text-[11px] font-medium hover:underline cursor-pointer"
+              style={{ color: '#00a396' }}
+            >
+              + 打开 ES 控制台 (Dev Tools)
+            </button>
+          )}
+          <button
+            onClick={() => openQueryTab({ connectionId: activeConn.id, database: activeDb })}
+            className="text-[11px] hover:underline cursor-pointer"
+            style={{ color: 'var(--nv-accent)' }}
+          >
+            + 打开 SQL 查询控制台
+          </button>
+        </div>
+      </div>
+
+      {/* Main Object Listing */}
+      {!isConnOpen ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-6">
+          <div className="text-[13px] font-medium mb-2">
+            连接 "{activeConn.name}" 尚未打开
+          </div>
+          <button
+            onClick={() => openConnection(activeConn.id)}
+            className="nv-btn nv-btn-primary"
+          >
+            打开连接
+          </button>
+        </div>
+      ) : activeConn.engine === 'redis' ? (
+        <div className="flex-1 flex flex-col items-center justify-center p-6">
+          <div className="text-[13px] mb-2">
+            Redis 连接 "{activeConn.name}" — 请选择数据库（db0–db15）浏览键值。
+          </div>
+          <button
+            onClick={() => openRedisTab(activeConn.id, activeDb || 'db0')}
+            className="nv-btn nv-btn-primary"
+          >
+            打开 Redis 键值浏览器 ({activeDb || 'db0'})
+          </button>
+        </div>
+      ) : viewMode === 'details' ? (
+        <div className="flex-1 overflow-auto">
+          <table className="w-full border-collapse text-[12px]">
+            <thead
+              style={{
+                background: 'var(--nv-bg-grid-header)',
+                borderBottom: '1px solid var(--nv-border)',
+              }}
+              className="sticky top-0 z-10 text-left"
+            >
+              <tr>
+                <th className="px-3 py-1.5 font-semibold w-[280px]">名称</th>
+                {category === 'tables' && (
+                  <th className="px-3 py-1.5 font-semibold w-[90px] text-right">行数</th>
+                )}
+                <th className="px-3 py-1.5 font-semibold w-[130px]">引擎 / 类型</th>
+                <th className="px-3 py-1.5 font-semibold w-[100px]">数据大小</th>
+                <th className="px-3 py-1.5 font-semibold">注释 / 定义</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item, idx) => {
+                const isSel = selectedRow === item.name;
+                return (
+                  <tr
+                    key={item.name}
+                    onClick={() => {
+                      setSelectedRow(item.name);
+                      if (item.kind === 'table' || item.kind === 'view' || item.kind === 'trigger') {
+                        setSelection({
+                          type: item.kind,
+                          connectionId: activeConn.id,
+                          database: activeDb,
+                          name: item.name,
+                          schema: item.schema,
+                        });
+                      }
+                    }}
+                    onDoubleClick={() => handleOpenSelected(item.name, item.schema)}
+                    style={{
+                      background: isSel
+                        ? 'var(--nv-bg-selected)'
+                        : idx % 2 === 1
+                          ? 'var(--nv-bg-grid-stripe)'
+                          : 'var(--nv-bg-surface)',
+                      borderBottom: '1px solid var(--nv-border-light)',
+                    }}
+                    className="cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                  >
+                    <td className="px-3 py-1.5 font-medium flex items-center gap-2">
+                      {item.kind === 'view' ? (
+                        <Eye size={13} style={{ color: '#059669' }} />
+                      ) : item.kind === 'trigger' ? (
+                        <Zap size={13} style={{ color: '#d97706' }} />
+                      ) : (
+                        <Table2 size={13} style={{ color: '#2b7cd3' }} />
+                      )}
+                      <span>{item.name}</span>
+                    </td>
+                    {category === 'tables' && (
+                      <td className="px-3 py-1.5 text-right nv-mono">{item.rows}</td>
+                    )}
+                    <td className="px-3 py-1.5" style={{ color: 'var(--nv-text-secondary)' }}>
+                      {item.engine}
+                    </td>
+                    <td className="px-3 py-1.5 nv-mono" style={{ color: 'var(--nv-text-secondary)' }}>
+                      {item.size}
+                    </td>
+                    <td className="px-3 py-1.5 truncate max-w-[400px]" style={{ color: 'var(--nv-text-muted)' }}>
+                      {item.comment}
+                    </td>
+                  </tr>
+                );
+              })}
+              {items.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="px-4 py-8 text-center"
+                    style={{ color: 'var(--nv-text-muted)' }}
+                  >
+                    在 {activeDb} 中未找到匹配对象。
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="flex-1 overflow-auto p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 content-start">
+          {items.map((item) => {
+            const isSel = selectedRow === item.name;
+            return (
+              <div
+                key={item.name}
+                onClick={() => setSelectedRow(item.name)}
+                onDoubleClick={() => handleOpenSelected(item.name, item.schema)}
+                style={{
+                  background: isSel ? 'var(--nv-bg-selected)' : 'var(--nv-bg-panel)',
+                  border: `1px solid ${isSel ? 'var(--nv-accent)' : 'var(--nv-border-light)'}`,
+                  boxShadow: 'var(--nv-shadow-card)',
+                }}
+                className="rounded-[10px] p-3 flex flex-col items-center gap-1.5 text-center cursor-pointer hover:border-[var(--nv-accent)] transition-all"
+              >
+                <Table2 size={24} style={{ color: '#2b7cd3' }} />
+                <div className="font-medium text-[12px] truncate w-full">{item.name}</div>
+                {category === 'tables' && (
+                  <div className="text-[10.5px]" style={{ color: 'var(--nv-text-muted)' }}>
+                    {item.rows} 行
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

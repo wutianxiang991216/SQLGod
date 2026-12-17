@@ -1,0 +1,388 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --nv-bg-chrome: #f3f4f6;
+  --nv-bg-menubar: rgba(245, 245, 247, 0.92);
+  --nv-bg-toolbar: rgba(248, 248, 250, 0.94);
+  --nv-bg-toolbar-hover: rgba(0, 0, 0, 0.055);
+  --nv-bg-sidebar: #f2f2f5;
+  --nv-bg-surface: #ffffff;
+  --nv-bg-panel: #f5f5f7;
+  --nv-bg-grid-header: #f5f5f7;
+  --nv-bg-grid-stripe: #fafafa;
+  --nv-bg-grid-hover: rgba(0, 122, 255, 0.06);
+  --nv-bg-selected: rgba(0, 122, 255, 0.14);
+  --nv-bg-selected-strong: #007aff;
+  --nv-bg-tab-inactive: #ebecf0;
+  --nv-bg-tab-active: #ffffff;
+  --nv-bg-input: #ffffff;
+  --nv-bg-statusbar: #f5f5f7;
+  --nv-glass-bg: rgba(255, 255, 255, 0.86);
+  --nv-menu-bg: rgba(255, 255, 255, 0.96);
+
+  --nv-border: rgba(0, 0, 0, 0.11);
+  --nv-border-light: rgba(0, 0, 0, 0.065);
+  --nv-border-focus: #007aff;
+
+  --nv-text: #1d1d1f;
+  --nv-text-secondary: #515154;
+  --nv-text-muted: #86868b;
+  --nv-text-null: #a1a1a6;
+
+  --nv-accent: #007aff;
+  --nv-accent-hover: #0066d6;
+  --nv-accent-soft: rgba(0, 122, 255, 0.12);
+  --nv-accent-ring: rgba(0, 122, 255, 0.28);
+  --nv-green: #28cd41;
+  --nv-red: #ff3b30;
+  --nv-amber: #ff9500;
+
+  --nv-shadow-tab: 0 1px 3px rgba(0, 0, 0, 0.09), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --nv-shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --nv-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04);
+
+  --nv-dirty-bg: #fff8dc;
+  --nv-dirty-mark: #ff3b30;
+  --nv-diff-insert-bg: rgba(40, 205, 65, 0.13);
+  --nv-diff-update-bg: rgba(255, 149, 0, 0.15);
+  --nv-diff-delete-bg: rgba(255, 59, 48, 0.12);
+  --nv-diff-insert-text: #1c8a31;
+  --nv-diff-update-text: #b25e00;
+  --nv-diff-delete-text: #d70015;
+
+  --nv-font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro SC", "PingFang SC", "Segoe UI Variable", "Microsoft YaHei UI", system-ui, sans-serif;
+  --nv-font-ui-size: 12px;
+  --nv-font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  --nv-font-grid: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+  --nv-font-grid-size: 12px;
+}
+
+[data-theme="dark"] {
+  --nv-bg-chrome: #232325;
+  --nv-bg-menubar: rgba(36, 36, 38, 0.94);
+  --nv-bg-toolbar: rgba(38, 38, 40, 0.95);
+  --nv-bg-toolbar-hover: rgba(255, 255, 255, 0.085);
+  --nv-bg-sidebar: #1e1e20;
+  --nv-bg-surface: #18181a;
+  --nv-bg-panel: #242426;
+  --nv-bg-grid-header: #262629;
+  --nv-bg-grid-stripe: #1d1d1f;
+  --nv-bg-grid-hover: rgba(10, 132, 255, 0.11);
+  --nv-bg-selected: rgba(10, 132, 255, 0.24);
+  --nv-bg-selected-strong: #0a84ff;
+  --nv-bg-tab-inactive: #1c1c1e;
+  --nv-bg-tab-active: #2c2c2e;
+  --nv-bg-input: #141416;
+  --nv-bg-statusbar: #222224;
+  --nv-glass-bg: rgba(44, 44, 46, 0.86);
+  --nv-menu-bg: rgba(38, 38, 40, 0.96);
+
+  --nv-border: rgba(255, 255, 255, 0.12);
+  --nv-border-light: rgba(255, 255, 255, 0.07);
+  --nv-border-focus: #0a84ff;
+
+  --nv-text: #f5f5f7;
+  --nv-text-secondary: #aeaeb2;
+  --nv-text-muted: #7c7c82;
+  --nv-text-null: #636366;
+
+  --nv-accent: #0a84ff;
+  --nv-accent-hover: #409cff;
+  --nv-accent-soft: rgba(10, 132, 255, 0.18);
+  --nv-accent-ring: rgba(10, 132, 255, 0.34);
+  --nv-green: #30d158;
+  --nv-red: #ff453a;
+  --nv-amber: #ff9f0a;
+
+  --nv-shadow-tab: 0 1px 4px rgba(0, 0, 0, 0.42), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  --nv-shadow-popover: 0 18px 44px rgba(0, 0, 0, 0.52), 0 2px 8px rgba(0, 0, 0, 0.32), inset 0 0.5px 0 rgba(255, 255, 255, 0.12);
+  --nv-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.25);
+
+  --nv-dirty-bg: rgba(255, 159, 10, 0.16);
+  --nv-dirty-mark: #ff6961;
+  --nv-diff-insert-bg: rgba(48, 209, 88, 0.16);
+  --nv-diff-update-bg: rgba(255, 159, 10, 0.18);
+  --nv-diff-delete-bg: rgba(255, 69, 58, 0.18);
+  --nv-diff-insert-text: #30d158;
+  --nv-diff-update-text: #ffd60a;
+  --nv-diff-delete-text: #ff6961;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--nv-bg-surface);
+  color: var(--nv-text);
+  font-family: var(--nv-font-ui);
+  font-size: var(--nv-font-ui-size);
+  line-height: 1.42;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  user-select: none;
+}
+
+.nv-mono {
+  font-family: var(--nv-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nv-grid-cell {
+  font-family: var(--nv-font-grid);
+  font-size: var(--nv-font-grid-size);
+  font-variant-numeric: tabular-nums;
+}
+
+.nv-selectable {
+  user-select: text;
+}
+
+.nv-drag-region {
+  -webkit-app-region: drag;
+}
+
+.nv-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Native macOS thin overlay-like scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(142, 142, 147, 0.34);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(142, 142, 147, 0.58);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.nv-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.nv-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Apple macOS HIG Frosted Glass & Component Helpers */
+@layer components {
+  .nv-glass {
+    background: var(--nv-glass-bg);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid var(--nv-border);
+    box-shadow: var(--nv-shadow-popover);
+  }
+
+  .nv-menu-glass {
+    background: var(--nv-menu-bg);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border: 1px solid var(--nv-border);
+    box-shadow: var(--nv-shadow-popover);
+  }
+
+  .nv-menu-item {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 5px 10px;
+    border-radius: 5px;
+    font-size: var(--nv-font-ui-size);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.08s ease, color 0.08s ease;
+  }
+
+  .nv-menu-item:hover:not(:disabled),
+  .nv-menu-item-active:not(:disabled) {
+    background: var(--nv-accent);
+    color: #ffffff !important;
+  }
+
+  .nv-menu-item-danger:hover:not(:disabled) {
+    background: var(--nv-red);
+    color: #ffffff !important;
+  }
+
+  .nv-conn-row {
+    background: var(--nv-row-bg, transparent);
+  }
+
+  .nv-conn-row:hover {
+    background: var(--nv-row-bg-hover, var(--nv-bg-grid-hover));
+  }
+
+  .nv-segmented {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--nv-bg-tab-inactive);
+    border: 0.5px solid var(--nv-border);
+    gap: 2px;
+  }
+
+  .nv-segmented-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 5px;
+    font-size: 11.5px;
+    color: var(--nv-text-secondary);
+    cursor: pointer;
+    transition: background-color 0.14s ease, box-shadow 0.14s ease, color 0.14s ease;
+  }
+
+  .nv-segmented-btn.active {
+    background: var(--nv-bg-tab-active);
+    color: var(--nv-text);
+    font-weight: 500;
+    box-shadow: var(--nv-shadow-tab);
+  }
+
+  .nv-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    font-size: var(--nv-font-ui-size);
+    font-weight: 500;
+    border-radius: 6px;
+    border: 1px solid var(--nv-border);
+    background: var(--nv-bg-surface);
+    color: var(--nv-text);
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.05);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, transform 0.06s ease;
+  }
+
+  .nv-btn:hover:not(:disabled) {
+    background: var(--nv-bg-panel);
+    border-color: color-mix(in srgb, var(--nv-border) 55%, var(--nv-text-muted));
+  }
+
+  .nv-btn:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .nv-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .nv-btn-primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--nv-accent) 88%, #ffffff), var(--nv-accent));
+    border-color: var(--nv-accent);
+    color: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 122, 255, 0.25), inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+  }
+
+  .nv-btn-primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--nv-accent-hover) 88%, #ffffff), var(--nv-accent-hover));
+    border-color: var(--nv-accent-hover);
+  }
+
+  .nv-input,
+  .nv-select {
+    height: 26px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0 9px;
+    font-size: var(--nv-font-ui-size);
+    border-radius: 6px;
+    border: 1px solid var(--nv-border);
+    background-color: var(--nv-bg-input);
+    color: var(--nv-text);
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+  }
+
+  .nv-select {
+    appearance: none;
+    -webkit-appearance: none;
+    align-items: center;
+    padding: 0 26px 0 9px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%236e6e73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 11px 11px;
+  }
+
+  .nv-select:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--nv-border) 55%, var(--nv-text-muted));
+  }
+
+  .nv-select option {
+    background-color: var(--nv-bg-surface);
+    color: var(--nv-text);
+  }
+
+  [data-theme="dark"] .nv-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23aeaeb2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5L6 7.5L9 4.5'/%3E%3C/svg%3E");
+  }
+
+  .nv-input:focus,
+  .nv-select:focus {
+    border-color: var(--nv-border-focus);
+    box-shadow: 0 0 0 3px var(--nv-accent-ring);
+  }
+}
+
+select.nv-select::picker-icon {
+  display: none !important;
+  content: none !important;
+  width: 0 !important;
+  margin: 0 !important;
+}
+
+.nv-dirty-cell {
+  background-color: var(--nv-dirty-bg) !important;
+  position: relative;
+}
+
+.nv-dirty-cell::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 0 6px 6px 0;
+  border-color: transparent var(--nv-dirty-mark) transparent transparent;
+}

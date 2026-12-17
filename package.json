@@ -1,0 +1,124 @@
+{
+  "name": "sqlgod",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SQLGod — multi-engine database management, visual filter, data comparison, and structure sync desktop studio",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev:server": "tsx watch server/index.ts",
+    "dev:web": "vite",
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
+    "dev:electron": "npm run build:server && concurrently -k \"npm:dev:server\" \"npm:dev:web\" \"wait-on http://127.0.0.1:5173 http://127.0.0.1:17380/api/health && electron .\"",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:web": "vite build",
+    "build": "npm run build:server && npm run build:web",
+    "start": "npm run build && electron dist-electron/electron/main.js",
+    "package:win": "npm run build && electron-builder --win",
+    "package:lite": "npm run build && node scripts/build-lite-launcher.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "vitest run"
+  },
+  "build": {
+    "appId": "com.sqlgod.desktop",
+    "productName": "SQLGod",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/sql.js/**"
+    ],
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "build/**/*",
+      "package.json",
+      "!**/*.map",
+      "!node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
+      "!node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
+      "!node_modules/.cache/**/*",
+      "!node_modules/monaco-editor/**/*",
+      "!node_modules/@monaco-editor/**/*",
+      "!node_modules/echarts/**/*",
+      "!node_modules/zrender/**/*",
+      "!node_modules/lucide-react/**/*",
+      "!node_modules/react/**/*",
+      "!node_modules/react-dom/**/*",
+      "!node_modules/@tanstack/**/*",
+      "!node_modules/zustand/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "SQLGod-${version}-Portable.${ext}"
+    },
+    "nsis": {
+      "artifactName": "SQLGod-Setup-${version}.${ext}",
+      "language": "2052",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "dependencies": {
+    "@monaco-editor/react": "^4.7.0",
+    "@tanstack/react-virtual": "^3.14.34",
+    "cors": "^2.8.6",
+    "echarts": "^6.1.0",
+    "express": "^5.3.0",
+    "ioredis": "^6.1.1",
+    "lucide-react": "^1.91.0",
+    "monaco-editor": "^0.58.0",
+    "mongodb": "^7.10.0",
+    "mysql2": "^3.26.6",
+    "oracledb": "^26.1.0",
+    "papaparse": "^5.7.1",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sql-formatter": "^15.10.0",
+    "sql.js": "^1.17.0",
+    "ssh2": "^1.17.0",
+    "tedious": "^20.4.4",
+    "xlsx": "^0.18.5",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^24.0.0",
+    "@types/papaparse": "^5.5.3",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/ssh2": "^1.15.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "wait-on": "^9.5.1"
+  }
+}
