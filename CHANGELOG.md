@@ -19,7 +19,7 @@
   - 新增 `CHANGELOG.md` 与 `scripts/extract-release-notes.mjs`，发版时自动提取当期更新日志并生成涵盖三端安装包清单与首次运行指引的中文 Release 说明。
 
 ### 🎨 视觉与交互优化
-- **全新设计 SQLGod 品牌图标与多端高清资源**：打造午夜蓝至翠绿渐变搭配磨砂 3D 数据库圆柱与金属银白 `'S'` 盾徽的新版图标，同步生成 `1024×1024` `build/icon.png`、7 档分辨率 `build/icon.ico`（16–256 px）、macOS `build/icon.icns`（128–512 px）及 `public/favicon.png`，并应用到桌面窗口、应用左上角 Logo 与浏览器标签页。
+- **全新设计 SQLGod 品牌图标与多端高清资源**：采用极简纯平面 2D 风格（黑曜石深蓝底搭配哑光银白三层数据库与纯平香槟金三尖皇冠），同步生成 `1024×1024` `build/icon.png`、7 档分辨率 `build/icon.ico`（16–256 px）、macOS `build/icon.icns`（128–1024 px）及 `public/favicon.png`，并应用到桌面窗口、应用左上角 Logo 与浏览器标签页。
 - **表数据可视化筛选向导（`FilterWizard`）易用性改进**：加宽首列 `WHERE` 与 `AND`/`OR` 逻辑标签避免字符拥挤；将原先容易产生困惑的小圆点 `·` 按钮替换为可辨识的淡色虚线左/右括号 `(` / `)` 按钮（点击开启分组优先级后高亮），并补充详尽的中文悬浮说明与 macOS `⌘R` 快捷键提示。
 
 ### 🐛 问题修复
