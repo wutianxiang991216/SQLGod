@@ -188,7 +188,7 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const currentVer = updateInfo?.currentVersion || appVersion || '1.2.0';
+  const currentVer = updateInfo?.currentVersion || appVersion || '1.2.1';
   const hasUpdate = Boolean(!updateChecking && !updateError && updateInfo?.hasUpdate);
   const isUpToDate = Boolean(!updateChecking && !updateError && updateInfo && !updateInfo.hasUpdate);
   const publishedDate = formatPublishedDate(updateInfo?.publishedAt);

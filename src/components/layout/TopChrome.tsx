@@ -127,8 +127,8 @@ export const TopChrome: React.FC = () => {
   }, []);
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
-  const activeConnId = activeTab?.connectionId || selection?.connectionId || connections[0]?.id;
-  const activeDb = activeTab?.database || selection?.database || 'main';
+  const activeConnId = activeTab?.connectionId || selection?.connectionId;
+  const activeDb = activeTab?.database || selection?.database;
   const activeConn = connections.find((c) => c.id === activeConnId);
   const activeConnColor = getConnectionColorStyles(activeConn?.color, theme);
   const isElectron = Boolean(window.electronAPI?.isElectron);
@@ -142,7 +142,11 @@ export const TopChrome: React.FC = () => {
       notify('info', '未选择连接', '请先新建或选择一个数据库连接。');
       return null;
     }
-    return { connId: activeConnId, db: activeDb || 'main' };
+    if (!activeDb) {
+      notify('info', '未选择数据库', '请先在左侧连接树中展开并选择一个数据库。');
+      return null;
+    }
+    return { connId: activeConnId, db: activeDb };
   };
 
   const navMenus: {
@@ -323,7 +327,7 @@ export const TopChrome: React.FC = () => {
         {
           label: appVersion ? `关于 SQLGod (v${appVersion})` : '关于 SQLGod',
           action: () =>
-            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.2.0'} · 多引擎数据库管理工具`),
+            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.2.1'} · 多引擎数据库管理工具`),
         },
         {
           label: '快捷键说明',

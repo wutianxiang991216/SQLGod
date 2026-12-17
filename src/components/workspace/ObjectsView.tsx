@@ -24,12 +24,14 @@ export const ObjectsView: React.FC = () => {
     summaryByConnDb,
     selection,
     openConnection,
+    loadDatabases,
     loadDatabaseSummary,
     openTableTab,
     openTableDesignTab,
     openQueryTab,
     openRedisTab,
     openEsConsoleTab,
+    setExpandNode,
     setSelection,
     setModal,
     notify,
@@ -39,12 +41,10 @@ export const ObjectsView: React.FC = () => {
   const [search, setSearch] = useState('');
   const [selectedRow, setSelectedRow] = useState<string | null>(null);
 
-  const activeConnId = selection?.connectionId || connections[0]?.id;
+  const activeConnId = selection?.connectionId;
   const activeConn = connections.find((c) => c.id === activeConnId);
   const dbs = activeConnId ? databasesByConn[activeConnId] || [] : [];
-  const activeDb =
-    selection?.database ||
-    (activeConn?.engine === 'sqlite' ? 'main' : dbs[0]?.name || activeConn?.database || 'main');
+  const activeDb = selection?.database || '';
 
   const summary =
     activeConnId && activeDb
@@ -194,8 +194,8 @@ export const ObjectsView: React.FC = () => {
           </button>
 
           <button
-            disabled={!isConnOpen}
-            onClick={() => activeConnId && openTableDesignTab(activeConnId, activeDb)}
+            disabled={!isConnOpen || !activeDb}
+            onClick={() => activeConnId && activeDb && openTableDesignTab(activeConnId, activeDb)}
             className="nv-btn"
           >
             <Plus size={13} />
@@ -214,9 +214,10 @@ export const ObjectsView: React.FC = () => {
           <div className="h-4 mx-0.5" style={{ borderLeft: '1px solid var(--nv-border)' }} />
 
           <button
-            disabled={!isConnOpen}
+            disabled={!isConnOpen || !activeDb}
             onClick={() =>
               activeConnId &&
+              activeDb &&
               setModal({
                 type: 'import',
                 connectionId: activeConnId,
@@ -231,9 +232,10 @@ export const ObjectsView: React.FC = () => {
           </button>
 
           <button
-            disabled={!isConnOpen || !selectedRow}
+            disabled={!isConnOpen || !activeDb || !selectedRow}
             onClick={() =>
               activeConnId &&
+              activeDb &&
               setModal({
                 type: 'export',
                 connectionId: activeConnId,
@@ -249,9 +251,14 @@ export const ObjectsView: React.FC = () => {
 
           <button
             disabled={!isConnOpen}
-            onClick={() =>
-              activeConnId && loadDatabaseSummary(activeConnId, activeDb)
-            }
+            onClick={() => {
+              if (!activeConnId) return;
+              if (activeDb) {
+                void loadDatabaseSummary(activeConnId, activeDb);
+              } else {
+                void loadDatabases(activeConnId);
+              }
+            }}
             className="nv-btn"
           >
             <RefreshCw size={13} />
@@ -314,15 +321,17 @@ export const ObjectsView: React.FC = () => {
             return (
               <button
                 key={cat}
-                onClick={() =>
+                disabled={!isConnOpen || !activeDb}
+                onClick={() => {
+                  if (!activeDb) return;
                   setSelection({
                     type: 'category',
                     connectionId: activeConn.id,
                     database: activeDb,
                     category: cat,
-                  })
-                }
-                className="px-2.5 py-0.5 rounded-[6px] cursor-pointer transition-colors"
+                  });
+                }}
+                className="px-2.5 py-0.5 rounded-[6px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
                 style={{
                   background: active ? 'var(--nv-accent-soft)' : 'transparent',
                   color: active ? 'var(--nv-accent)' : 'var(--nv-text-secondary)',
@@ -347,7 +356,12 @@ export const ObjectsView: React.FC = () => {
             </button>
           )}
           <button
-            onClick={() => openQueryTab({ connectionId: activeConn.id, database: activeDb })}
+            onClick={() =>
+              openQueryTab({
+                connectionId: activeConn.id,
+                database: activeDb || undefined,
+              })
+            }
             className="text-[11px] hover:underline cursor-pointer"
             style={{ color: 'var(--nv-accent)' }}
           >
@@ -369,6 +383,18 @@ export const ObjectsView: React.FC = () => {
             打开连接
           </button>
         </div>
+      ) : !activeDb ? (
+        <div
+          data-testid="objects-select-db-prompt"
+          className="flex-1 flex flex-col items-center justify-center p-6 text-center"
+        >
+          <div className="text-[13px] font-medium mb-1.5">
+            连接 &quot;{activeConn.name}&quot; 已打开（共 {dbs.length} 个数据库）
+          </div>
+          <div className="text-[12px]" style={{ color: 'var(--nv-text-secondary)' }}>
+            请在左侧连接树中双击需要打开的数据库。
+          </div>
+        </div>
       ) : activeConn.engine === 'redis' ? (
         <div className="flex-1 flex flex-col items-center justify-center p-6">
           <div className="text-[13px] mb-2">
@@ -379,6 +405,26 @@ export const ObjectsView: React.FC = () => {
             className="nv-btn nv-btn-primary"
           >
             打开 Redis 键值浏览器 ({activeDb || 'db0'})
+          </button>
+        </div>
+      ) : !summary ? (
+        <div
+          data-testid="objects-open-db-prompt"
+          className="flex-1 flex flex-col items-center justify-center p-6 text-center"
+        >
+          <div className="text-[13px] font-medium mb-2">
+            数据库 &quot;{activeDb}&quot; 尚未打开
+          </div>
+          <button
+            data-testid="objects-open-db-btn"
+            onClick={async () => {
+              setExpandNode(`db:${activeConn.id}:${activeDb}`, true);
+              await loadDatabaseSummary(activeConn.id, activeDb);
+              setExpandNode(`cat:${activeConn.id}:${activeDb}:tables`, true);
+            }}
+            className="nv-btn nv-btn-primary"
+          >
+            打开数据库
           </button>
         </div>
       ) : viewMode === 'details' ? (

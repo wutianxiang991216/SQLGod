@@ -161,6 +161,7 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
     const nodeId = `conn:${conn.id}`;
     const isOpen = openIds.includes(conn.id);
     if (!isOpen) {
+      setSelection({ type: 'connection', connectionId: conn.id });
       await openConnection(conn.id);
       return;
     }
@@ -170,6 +171,7 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
   const handleToggleDatabase = async (conn: ConnectionConfig, dbName: string) => {
     const nodeId = `db:${conn.id}:${dbName}`;
     const nextExpanded = !expandedNodes[nodeId];
+    setSelection({ type: 'database', connectionId: conn.id, database: dbName });
     setExpandNode(nodeId, nextExpanded);
     if (nextExpanded) {
       if (conn.engine === 'redis') {
@@ -197,7 +199,14 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
           id: 'open-close',
           label: isOpen ? '关闭连接' : '打开连接',
           icon: <Database size={13} />,
-          onClick: () => (isOpen ? closeConnection(conn.id) : openConnection(conn.id)),
+          onClick: () => {
+            if (isOpen) {
+              void closeConnection(conn.id);
+            } else {
+              setSelection({ type: 'connection', connectionId: conn.id });
+              void openConnection(conn.id);
+            }
+          },
         },
         {
           id: 'query',
@@ -376,7 +385,12 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
           id: 'open-db',
           label: '打开 / 刷新数据库',
           icon: <RefreshCw size={13} />,
-          onClick: () => loadDatabaseSummary(conn.id, dbName),
+          onClick: async () => {
+            setSelection({ type: 'database', connectionId: conn.id, database: dbName });
+            setExpandNode(`db:${conn.id}:${dbName}`, true);
+            await loadDatabaseSummary(conn.id, dbName);
+            setExpandNode(`cat:${conn.id}:${dbName}:tables`, true);
+          },
         },
         {
           id: 'query',

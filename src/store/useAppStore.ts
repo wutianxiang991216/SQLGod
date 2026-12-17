@@ -558,24 +558,6 @@ export const useAppStore = create<AppState>((set, get) => {
         folders: data.folders || [],
         openIds: data.openIds,
       });
-
-      // Automatically open first SQLite demo connection on initial empty launch for immediate readiness
-      if (data.connections.length > 0 && !get().selection) {
-        const first = data.connections[0];
-        set({
-          selection: {
-            type: 'connection',
-            connectionId: first.id,
-          },
-        });
-        if (first.engine === 'sqlite') {
-          try {
-            await get().openConnection(first.id);
-          } catch {
-            // ignore auto-open error
-          }
-        }
-      }
     },
 
     createFolder: async (folderPath) => {
@@ -676,12 +658,6 @@ export const useAppStore = create<AppState>((set, get) => {
         );
         const dbs = await get().loadDatabases(connId);
         const conn = get().connections.find((c) => c.id === connId);
-        const defaultDb =
-          conn?.engine === 'sqlite'
-            ? 'main'
-            : conn?.database && dbs.some((d) => d.name === conn.database)
-              ? conn.database
-              : dbs[0]?.name;
 
         set((s) => ({
           openIds: s.openIds.includes(connId) ? s.openIds : [...s.openIds, connId],
@@ -692,22 +668,10 @@ export const useAppStore = create<AppState>((set, get) => {
           expandedNodes: {
             ...s.expandedNodes,
             [`conn:${connId}`]: true,
-            ...(defaultDb ? { [`db:${connId}:${defaultDb}`]: true } : {}),
-            ...(defaultDb ? { [`cat:${connId}:${defaultDb}:tables`]: true } : {}),
           },
-          statusMessage: `已连接到 ${conn?.name || connId} (${res.version}, ${res.latencyMs}ms)`,
+          selection: s.selection ?? { type: 'connection', connectionId: connId },
+          statusMessage: `已连接到 ${conn?.name || connId} (${res.version}, ${res.latencyMs}ms，共 ${dbs.length} 个数据库)`,
         }));
-
-        if (defaultDb) {
-          await get().loadDatabaseSummary(connId, defaultDb);
-          set({
-            selection: {
-              type: 'database',
-              connectionId: connId,
-              database: defaultDb,
-            },
-          });
-        }
       } catch (err) {
         get().notify(
           'error',
@@ -724,11 +688,38 @@ export const useAppStore = create<AppState>((set, get) => {
 
     closeConnection: async (connId) => {
       await apiFetch(`/api/connections/${connId}/close`, { method: 'POST' });
-      set((s) => ({
-        openIds: s.openIds.filter((id) => id !== connId),
-        expandedNodes: { ...s.expandedNodes, [`conn:${connId}`]: false },
-        statusMessage: '连接已关闭',
-      }));
+      set((s) => {
+        const nextExpanded: Record<string, boolean> = {};
+        for (const [k, v] of Object.entries(s.expandedNodes)) {
+          if (
+            k === `conn:${connId}` ||
+            k.startsWith(`db:${connId}:`) ||
+            k.startsWith(`cat:${connId}:`)
+          ) {
+            continue;
+          }
+          nextExpanded[k] = v;
+        }
+        nextExpanded[`conn:${connId}`] = false;
+
+        const nextSummaries: Record<string, DatabaseSummary> = {};
+        for (const [k, v] of Object.entries(s.summaryByConnDb)) {
+          if (!k.startsWith(`${connId}::`)) {
+            nextSummaries[k] = v;
+          }
+        }
+
+        return {
+          openIds: s.openIds.filter((id) => id !== connId),
+          expandedNodes: nextExpanded,
+          summaryByConnDb: nextSummaries,
+          selection:
+            s.selection?.connectionId === connId
+              ? { type: 'connection', connectionId: connId }
+              : s.selection,
+          statusMessage: '连接已关闭',
+        };
+      });
     },
 
     deleteConnection: async (connId) => {
