@@ -441,7 +441,7 @@ namespace SQLGodLite
             if (!ResolveRuntime(serverEntryPath))
             {
                 MessageBox.Show(
-                    "未检测到系统 Node.js，也未找到内置运行环境。\n请先安装 Node.js 或使用完整版 SQLGod-Portable.exe。",
+                    "未检测到系统 Node.js，也未找到内置运行环境。\n请先安装 Node.js 或使用完整版 Windows 安装包（windows-x64-setup.exe / portable.exe）。",
                     "SQLGod 轻量版",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error

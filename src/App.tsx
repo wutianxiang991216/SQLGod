@@ -42,6 +42,11 @@ const PreferencesModal = lazy(() =>
     default: m.PreferencesModal,
   }))
 );
+const UpdateModal = lazy(() =>
+  import('./components/modals/UpdateModal').then((m) => ({
+    default: m.UpdateModal,
+  }))
+);
 
 const QueryEditorView = lazy(() =>
   import('./components/workspace/QueryEditorView').then((m) => ({
@@ -166,6 +171,40 @@ export const App: React.FC = () => {
   useEffect(() => {
     loadConnections().catch(() => {});
   }, [loadConnections]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let startupTimer: number | null = null;
+
+    void useAppStore.getState().loadAppInfo();
+    void useAppStore
+      .getState()
+      .loadPreferences()
+      .finally(() => {
+        if (cancelled) return;
+        startupTimer = window.setTimeout(() => {
+          if (!cancelled && useAppStore.getState().autoCheckUpdates) {
+            void useAppStore.getState().checkForUpdates({ manual: false });
+          }
+        }, 3000);
+      });
+
+    const periodicTimer = window.setInterval(() => {
+      if (useAppStore.getState().autoCheckUpdates) {
+        void useAppStore.getState().checkForUpdates({ manual: false });
+      }
+    }, 6 * 60 * 60 * 1000);
+    const offMenuCheck = window.electronAPI?.onCheckForUpdates?.(() => {
+      void useAppStore.getState().checkForUpdates({ manual: true, force: true, openModal: true });
+    });
+
+    return () => {
+      cancelled = true;
+      if (startupTimer !== null) window.clearTimeout(startupTimer);
+      window.clearInterval(periodicTimer);
+      offMenuCheck?.();
+    };
+  }, []);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -500,6 +539,9 @@ export const App: React.FC = () => {
         )}
         {modal?.type === 'preferences' && (
           <PreferencesModal onClose={() => setModal(null)} />
+        )}
+        {modal?.type === 'update' && (
+          <UpdateModal onClose={() => setModal(null)} />
         )}
       </Suspense>
       {modal?.type === 'new_database' && (

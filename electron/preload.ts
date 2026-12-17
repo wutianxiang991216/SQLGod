@@ -20,4 +20,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setZoomFactor: (factor: number) =>
     webFrame.setZoomFactor(Math.max(0.75, Math.min(1.5, factor))),
   getZoomFactor: () => webFrame.getZoomFactor(),
+  openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
+  onCheckForUpdates: (listener: () => void) => {
+    const handler = () => listener();
+    ipcRenderer.on('app:check-for-updates', handler);
+    return () => {
+      ipcRenderer.removeListener('app:check-for-updates', handler);
+    };
+  },
 });

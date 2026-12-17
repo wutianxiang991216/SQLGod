@@ -2,6 +2,23 @@
 
 本文件记录 **SQLGod** 各正式版本的功能新增、体验优化与问题修复；语义化版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.2.0] - 2026-12-17
+
+### ✨ 新增功能
+- **应用内更新检测与提示（方案 A，全平台通用）**
+  - 启动 3 秒后静默检查 GitHub Releases 最新版本（之后每 6 小时定期检查），并在顶部「帮助 → 检查更新...」与 macOS 原生应用菜单提供手动检测入口，支持 5 分钟服务端缓存与 `?force=1` 强制刷新。
+  - 新增「软件更新」弹窗，安全渲染中文 Markdown 更新日志，按当前系统与架构（Windows 安装版/便携版/轻量版、macOS Apple Silicon / Intel、Linux AppImage / `.deb` / `.rpm`）自动推荐并展开全部安装包，支持一键在默认浏览器下载、忽略指定版本、稍后提醒及开关自动检查；发现未忽略的新版本时在右上角显示提醒角标。
+  - 为 Electron 主进程补充严格限制 `https:` 协议的 `shell:openExternal` 与外链窗口拦截，并在「帮助」菜单新增「关于 SQLGod」版本查看项。
+- **统一三端安装包命名规范**：所有平台发行包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>` 规则（Windows：`windows-x64-setup.exe` / `windows-x64-portable.exe` / `windows-x64-lite.exe`；macOS：`macos-arm64` / `macos-x64` `.dmg`/`.zip`；Linux：`linux-x64` `.AppImage`/`.deb`/`.rpm`），便于在 Release 页面快速区分系统、架构与安装形态。
+
+### 🐛 问题修复
+- **修复桌面端重启后字体与界面偏好重置的问题**
+  - 修复此前 Electron 每次启动使用随机端口 `0` 导致 `localStorage` 按源站（端口）隔离、重启后字体/主题/缩放等设置丢失的问题。
+  - 新增磁盘持久化配置 `<appDataDir>/preferences.json`（与 `connections.json` 同目录）及 `/api/system/preferences` 接口，持久化字体、主题、缩放、侧栏/检查器宽度以及更新偏好，首次升级自动兼容迁移已有 `localStorage` 配置。
+  - 将 Electron 内嵌服务首选端口固定为 `17381`（避免与轻量版/开发模式 `17380` 冲突，端口占用时自动回退随机端口），消除重启闪烁并同步保留编辑器分栏与折行偏好。
+
+---
+
 ## [1.1.0] - 2026-12-17
 
 ### ✨ 新增功能

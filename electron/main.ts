@@ -5,17 +5,20 @@ import {
   ipcMain,
   Menu,
   screen,
+  shell,
   type BrowserWindowConstructorOptions,
 } from 'electron';
 import fs from 'fs';
 import http from 'http';
 import path from 'path';
+import { isSafeHttpsUrl } from '../shared/update';
 import { connectionManager } from '../server/drivers/connectionManager';
 import { stopAutomationScheduler } from '../server/core/automationManager';
 import { startServer } from '../server/index';
 
 const isMac = process.platform === 'darwin';
 const isLinux = process.platform === 'linux';
+const PREFERRED_ELECTRON_PORT = 17381;
 app.setName('SQLGod');
 
 let mainWindow: BrowserWindow | null = null;
@@ -64,6 +67,18 @@ function installMacApplicationMenu(): void {
       label: 'SQLGod',
       submenu: [
         { role: 'about', label: '关于 SQLGod' },
+        {
+          label: '检查更新...',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              if (mainWindow.isMinimized()) mainWindow.restore();
+              mainWindow.focus();
+              mainWindow.webContents.send('app:check-for-updates');
+            } else {
+              void createMainWindow();
+            }
+          },
+        },
         { type: 'separator' },
         { role: 'services', label: '服务' },
         { type: 'separator' },
@@ -96,6 +111,18 @@ function installMacApplicationMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
+async function startEmbeddedServer(distDir: string) {
+  try {
+    return await startServer(PREFERRED_ELECTRON_PORT, distDir);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === 'EADDRINUSE' || code === 'EACCES') {
+      return startServer(0, distDir);
+    }
+    throw err;
+  }
+}
+
 async function createMainWindow(): Promise<void> {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -112,7 +139,7 @@ async function createMainWindow(): Promise<void> {
     if (!isDev) {
       if (!backendServer || backendPort === null) {
         const distDir = path.join(baseAppPath, 'dist');
-        const started = await startServer(0, distDir);
+        const started = await startEmbeddedServer(distDir);
         backendServer = started.server;
         backendPort = started.port;
       }
@@ -146,6 +173,12 @@ async function createMainWindow(): Promise<void> {
     };
 
     mainWindow = new BrowserWindow(windowOptions);
+    mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (isSafeHttpsUrl(url)) {
+        void shell.openExternal(url);
+      }
+      return { action: 'deny' };
+    });
     await mainWindow.loadURL(targetUrl);
 
     mainWindow.on('closed', () => {
@@ -178,6 +211,14 @@ ipcMain.handle('window:close', () => {
 
 ipcMain.handle('window:isMaximized', () => {
   return mainWindow?.isMaximized() ?? false;
+});
+
+ipcMain.handle('shell:openExternal', async (_event, rawUrl: unknown) => {
+  if (isSafeHttpsUrl(rawUrl)) {
+    await shell.openExternal(rawUrl);
+    return true;
+  }
+  return false;
 });
 
 ipcMain.handle(

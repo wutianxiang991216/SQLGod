@@ -14,6 +14,7 @@ import { premiumRouter } from './routes/premium';
 import { queryRouter } from './routes/query';
 import { redisRouter } from './routes/redis';
 import { syncRouter } from './routes/sync';
+import { systemRouter } from './routes/system';
 import { transferRouter } from './routes/transfer';
 import { ensureDefaultAutomationSeeded, ensureDefaultChartsSeeded } from './store/premiumStore';
 
@@ -35,6 +36,7 @@ export function createApp(staticDistDir?: string) {
   app.use('/api/redis', redisRouter);
   app.use('/api/es', elasticsearchRouter);
   app.use('/api/premium', premiumRouter);
+  app.use('/api/system', systemRouter);
 
   if (staticDistDir && fs.existsSync(staticDistDir)) {
     app.use(express.static(staticDistDir));

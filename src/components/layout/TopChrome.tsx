@@ -75,6 +75,10 @@ export const TopChrome: React.FC = () => {
     closeTab,
     closeAllClosableTabs,
     notify,
+    appVersion,
+    updateInfo,
+    skippedUpdateVersion,
+    checkForUpdates,
   } = useAppStore();
 
   const [connDropdownOpen, setConnDropdownOpen] = useState(false);
@@ -311,6 +315,17 @@ export const TopChrome: React.FC = () => {
       label: '帮助',
       items: [
         {
+          label: '检查更新...',
+          action: () => {
+            void checkForUpdates({ manual: true, force: true, openModal: true });
+          },
+        },
+        {
+          label: appVersion ? `关于 SQLGod (v${appVersion})` : '关于 SQLGod',
+          action: () =>
+            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.2.0'} · 多引擎数据库管理工具`),
+        },
+        {
           label: '快捷键说明',
           action: () =>
             notify(
@@ -453,6 +468,23 @@ export const TopChrome: React.FC = () => {
         </div>
 
         <div className="nv-no-drag flex items-center gap-1.5">
+          {updateInfo?.hasUpdate && updateInfo.latestVersion !== skippedUpdateVersion && (
+            <button
+              data-testid="update-available-badge"
+              onClick={() => setModal({ type: 'update' })}
+              title={`发现新版本 v${updateInfo.latestVersion}，点击查看更新说明`}
+              className="flex items-center gap-1 px-2.5 h-6 rounded-full text-[11px] font-medium cursor-pointer transition-all hover:brightness-95"
+              style={{
+                background: 'var(--nv-accent-soft)',
+                color: 'var(--nv-accent)',
+                border: '1px solid color-mix(in srgb, var(--nv-accent) 30%, transparent)',
+              }}
+            >
+              <Download size={12} />
+              <span>新版本 v{updateInfo.latestVersion}</span>
+            </button>
+          )}
+
           <button
             data-testid="open-preferences-btn"
             onClick={() => setModal({ type: 'preferences' })}

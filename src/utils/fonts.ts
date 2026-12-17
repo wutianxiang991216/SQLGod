@@ -1,29 +1,16 @@
-export interface FontSettings {
-  uiFontFamily: string;
-  uiFontSize: number;
-  editorFontFamily: string;
-  editorFontSize: number;
-  gridFontFamily: string;
-  gridFontSize: number;
-}
+import {
+  DEFAULT_FONT_SETTINGS,
+  normalizeFontSettings,
+  type FontSettings,
+} from '../../shared/preferences';
+
+export { DEFAULT_FONT_SETTINGS, normalizeFontSettings, type FontSettings };
 
 export interface FontPresetOption {
   id: string;
   label: string;
   value: string;
 }
-
-export const DEFAULT_FONT_SETTINGS: FontSettings = {
-  uiFontFamily:
-    '-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro SC", "PingFang SC", "Segoe UI Variable", "Microsoft YaHei UI", system-ui, sans-serif',
-  uiFontSize: 12,
-  editorFontFamily:
-    '"SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace',
-  editorFontSize: 13,
-  gridFontFamily:
-    '"SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace',
-  gridFontSize: 12,
-};
 
 export const UI_FONT_PRESETS: FontPresetOption[] = [
   {
@@ -97,29 +84,6 @@ export const MONO_FONT_PRESETS: FontPresetOption[] = [
 ];
 
 const STORAGE_KEY = 'nv_font_settings';
-
-function clampInt(val: unknown, fallback: number, min: number, max: number): number {
-  const n = typeof val === 'number' ? val : Number(val);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, Math.round(n)));
-}
-
-function cleanFont(val: unknown, fallback: string): string {
-  if (typeof val !== 'string') return fallback;
-  const trimmed = val.trim();
-  return trimmed.length > 0 ? trimmed : fallback;
-}
-
-export function normalizeFontSettings(raw?: Partial<FontSettings> | null): FontSettings {
-  return {
-    uiFontFamily: cleanFont(raw?.uiFontFamily, DEFAULT_FONT_SETTINGS.uiFontFamily),
-    uiFontSize: clampInt(raw?.uiFontSize, DEFAULT_FONT_SETTINGS.uiFontSize, 11, 16),
-    editorFontFamily: cleanFont(raw?.editorFontFamily, DEFAULT_FONT_SETTINGS.editorFontFamily),
-    editorFontSize: clampInt(raw?.editorFontSize, DEFAULT_FONT_SETTINGS.editorFontSize, 11, 22),
-    gridFontFamily: cleanFont(raw?.gridFontFamily, DEFAULT_FONT_SETTINGS.gridFontFamily),
-    gridFontSize: clampInt(raw?.gridFontSize, DEFAULT_FONT_SETTINGS.gridFontSize, 10, 18),
-  };
-}
 
 export function loadFontSettings(): FontSettings {
   if (typeof window === 'undefined') return { ...DEFAULT_FONT_SETTINGS };

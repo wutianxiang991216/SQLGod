@@ -1,6 +1,6 @@
 {
   "name": "sqlgod",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "SQLGod — multi-engine database management, visual filter, data comparison, and structure sync desktop studio",
   "homepage": "https://github.com/wutianxiang991216/SQLGod",
@@ -74,10 +74,10 @@
       "signExecutable": false
     },
     "portable": {
-      "artifactName": "SQLGod-${version}-Portable.${ext}"
+      "artifactName": "SQLGod-${version}-windows-${arch}-portable.${ext}"
     },
     "nsis": {
-      "artifactName": "SQLGod-Setup-${version}.${ext}",
+      "artifactName": "SQLGod-${version}-windows-${arch}-setup.${ext}",
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
@@ -107,11 +107,11 @@
           ]
         }
       ],
-      "artifactName": "SQLGod-${version}-mac-${arch}.${ext}"
+      "artifactName": "SQLGod-${version}-macos-${arch}.${ext}"
     },
     "dmg": {
       "title": "SQLGod ${version}",
-      "artifactName": "SQLGod-${version}-mac-${arch}.${ext}"
+      "artifactName": "SQLGod-${version}-macos-${arch}.${ext}"
     },
     "linux": {
       "icon": "build/icon.png",

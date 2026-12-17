@@ -1,3 +1,5 @@
+import { isSafeHttpsUrl } from '../../shared/update';
+
 export interface ElectronApiBridge {
   isElectron: boolean;
   platform?: string;
@@ -17,6 +19,8 @@ export interface ElectronApiBridge {
   }) => Promise<{ filePath: string } | null>;
   setZoomFactor?: (factor: number) => void;
   getZoomFactor?: () => number;
+  openExternal?: (url: string) => Promise<boolean>;
+  onCheckForUpdates?: (listener: () => void) => () => void;
 }
 
 declare global {
@@ -87,6 +91,15 @@ export async function saveTextFile(filename: string, content: string): Promise<v
   }
   const b64 = btoa(binary);
   await saveDownloadedFile(filename, b64, 'text/plain;charset=utf-8');
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isSafeHttpsUrl(url)) return;
+  if (window.electronAPI?.openExternal) {
+    await window.electronAPI.openExternal(url);
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 export function formatBytes(bytes?: number): string {

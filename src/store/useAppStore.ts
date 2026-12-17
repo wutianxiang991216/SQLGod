@@ -7,6 +7,8 @@ import type {
   FilterCondition,
   TableStructure,
 } from '../../shared/types';
+import type { AppVersionInfo, UpdateCheckResult } from '../../shared/update';
+import type { UserPreferences } from '../../shared/preferences';
 import { apiFetch } from '../utils/api';
 import {
   DEFAULT_FONT_SETTINGS,
@@ -91,6 +93,7 @@ export type ActiveModal =
   | { type: 'data_dictionary'; connectionId: string; database: string }
   | { type: 'code_gen'; connectionId: string; database: string; tableName: string; schema?: string }
   | { type: 'preferences' }
+  | { type: 'update' }
   | { type: 'quick_search' };
 
 export interface ToastItem {
@@ -108,6 +111,12 @@ interface AppState {
   infoPaneWidth: number;
   uiZoom: number;
   fontSettings: FontSettings;
+  appVersion: string;
+  updateInfo: UpdateCheckResult | null;
+  updateChecking: boolean;
+  updateError: string | null;
+  autoCheckUpdates: boolean;
+  skippedUpdateVersion: string | null;
 
   connections: ConnectionConfig[];
   folders: string[];
@@ -140,6 +149,15 @@ interface AppState {
   resetZoom: () => void;
   updateFontSettings: (patch: Partial<FontSettings>) => void;
   resetFontSettings: () => void;
+  loadPreferences: () => Promise<void>;
+  loadAppInfo: () => Promise<void>;
+  checkForUpdates: (opts?: {
+    manual?: boolean;
+    force?: boolean;
+    openModal?: boolean;
+  }) => Promise<void>;
+  skipUpdateVersion: (version: string) => void;
+  setAutoCheckUpdates: (enabled: boolean) => void;
   setModal: (m: ActiveModal) => void;
   setSelection: (sel: TreeSelection | null) => void;
   setStatusMessage: (msg: string) => void;
@@ -251,6 +269,126 @@ const initialUiZoom =
 
 const initialFontSettings = loadFontSettings();
 
+const initialAutoCheckUpdates =
+  typeof window !== 'undefined'
+    ? window.localStorage.getItem('nv_update_auto_check') !== 'false'
+    : true;
+
+const initialSkippedUpdateVersion =
+  typeof window !== 'undefined'
+    ? window.localStorage.getItem('nv_update_skipped_version') || null
+    : null;
+
+let updateCheckSeq = 0;
+
+const dirtyPrefKeys = new Set<keyof UserPreferences>();
+let debouncedPrefPatch: UserPreferences = {};
+let debouncedPrefTimer: number | null = null;
+let beforeUnloadBound = false;
+
+function sendPreferencesPatch(patch: UserPreferences): void {
+  if (typeof fetch !== 'function' || Object.keys(patch).length === 0) return;
+  fetch('/api/system/preferences', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+    keepalive: true,
+  }).catch(() => {});
+}
+
+function flushDebouncedPreferencesPatch(): void {
+  if (debouncedPrefTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(debouncedPrefTimer);
+    debouncedPrefTimer = null;
+  }
+  if (Object.keys(debouncedPrefPatch).length === 0) return;
+  const payload = debouncedPrefPatch;
+  debouncedPrefPatch = {};
+  sendPreferencesPatch(payload);
+}
+
+function ensureBeforeUnloadFlush(): void {
+  if (beforeUnloadBound || typeof window === 'undefined') return;
+  beforeUnloadBound = true;
+  window.addEventListener('beforeunload', flushDebouncedPreferencesPatch);
+}
+
+function queueDebouncedPreferencesPatch(patch: UserPreferences): void {
+  ensureBeforeUnloadFlush();
+  debouncedPrefPatch = {
+    ...debouncedPrefPatch,
+    ...patch,
+    ...(patch.fontSettings
+      ? {
+          fontSettings: {
+            ...(debouncedPrefPatch.fontSettings || {}),
+            ...patch.fontSettings,
+          },
+        }
+      : {}),
+  };
+  if (typeof window === 'undefined') {
+    flushDebouncedPreferencesPatch();
+    return;
+  }
+  if (debouncedPrefTimer !== null) {
+    window.clearTimeout(debouncedPrefTimer);
+  }
+  debouncedPrefTimer = window.setTimeout(flushDebouncedPreferencesPatch, 200);
+}
+
+function persistPref(patch: UserPreferences, immediate = true): void {
+  for (const key of Object.keys(patch) as Array<keyof UserPreferences>) {
+    dirtyPrefKeys.add(key);
+  }
+  if (immediate) {
+    sendPreferencesPatch(patch);
+  } else {
+    queueDebouncedPreferencesPatch(patch);
+  }
+}
+
+function collectLegacyLocalStoragePreferences(): UserPreferences {
+  if (typeof window === 'undefined') return {};
+  const seed: UserPreferences = {};
+  const themeRaw = window.localStorage.getItem('nv_theme');
+  if ((themeRaw === 'light' || themeRaw === 'dark') && !dirtyPrefKeys.has('theme')) {
+    seed.theme = themeRaw;
+  }
+  const zoomRaw = window.localStorage.getItem('nv_ui_zoom');
+  if (zoomRaw !== null && !dirtyPrefKeys.has('uiZoom')) {
+    const z = Number(zoomRaw);
+    if (Number.isFinite(z)) seed.uiZoom = clampUiZoom(z);
+  }
+  const sideRaw = window.localStorage.getItem('nv_sidebar_width');
+  if (sideRaw !== null && !dirtyPrefKeys.has('sidebarWidth')) {
+    const w = Number(sideRaw);
+    if (Number.isFinite(w)) seed.sidebarWidth = Math.round(Math.max(176, Math.min(460, w)));
+  }
+  const infoRaw = window.localStorage.getItem('nv_infopane_width');
+  if (infoRaw !== null && !dirtyPrefKeys.has('infoPaneWidth')) {
+    const w = Number(infoRaw);
+    if (Number.isFinite(w)) seed.infoPaneWidth = Math.round(Math.max(176, Math.min(420, w)));
+  }
+  const fontRaw = window.localStorage.getItem('nv_font_settings');
+  if (fontRaw !== null && !dirtyPrefKeys.has('fontSettings')) {
+    try {
+      seed.fontSettings = normalizeFontSettings(JSON.parse(fontRaw) as Partial<FontSettings>);
+    } catch {
+      // ignore corrupted legacy JSON
+    }
+  }
+  const autoRaw = window.localStorage.getItem('nv_update_auto_check');
+  if (autoRaw !== null && !dirtyPrefKeys.has('autoCheckUpdates')) {
+    seed.autoCheckUpdates = autoRaw !== 'false';
+  }
+  const skipRaw = window.localStorage.getItem('nv_update_skipped_version');
+  if (skipRaw && !dirtyPrefKeys.has('skippedUpdateVersion')) {
+    seed.skippedUpdateVersion = skipRaw;
+  }
+  return seed;
+}
+
 if (typeof document !== 'undefined') {
   document.documentElement.setAttribute('data-theme', initialTheme);
   applyUiZoom(initialUiZoom);
@@ -289,6 +427,12 @@ export const useAppStore = create<AppState>((set, get) => {
     infoPaneWidth: loadPersistedNumber('nv_infopane_width', 240, 176, 420),
     uiZoom: initialUiZoom,
     fontSettings: initialFontSettings,
+    appVersion: '',
+    updateInfo: null,
+    updateChecking: false,
+    updateError: null,
+    autoCheckUpdates: initialAutoCheckUpdates,
+    skippedUpdateVersion: initialSkippedUpdateVersion,
 
     connections: [],
     folders: [],
@@ -318,6 +462,7 @@ export const useAppStore = create<AppState>((set, get) => {
       localStorage.setItem('nv_theme', theme);
       document.documentElement.setAttribute('data-theme', theme);
       set({ theme });
+      persistPref({ theme }, true);
     },
 
     toggleTheme: () => {
@@ -335,6 +480,7 @@ export const useAppStore = create<AppState>((set, get) => {
         window.localStorage.setItem('nv_sidebar_width', String(clamped));
       }
       set({ sidebarWidth: clamped });
+      persistPref({ sidebarWidth: clamped }, false);
     },
     setInfoPaneWidth: (w) => {
       const clamped = Math.round(Math.max(176, Math.min(420, w)));
@@ -342,6 +488,7 @@ export const useAppStore = create<AppState>((set, get) => {
         window.localStorage.setItem('nv_infopane_width', String(clamped));
       }
       set({ infoPaneWidth: clamped });
+      persistPref({ infoPaneWidth: clamped }, false);
     },
     setUiZoom: (zoom) => {
       const z = clampUiZoom(zoom);
@@ -350,6 +497,7 @@ export const useAppStore = create<AppState>((set, get) => {
       }
       applyUiZoom(z);
       set({ uiZoom: z });
+      persistPref({ uiZoom: z }, true);
     },
     zoomIn: () => get().setUiZoom(stepUiZoom(get().uiZoom, 'in')),
     zoomOut: () => get().setUiZoom(stepUiZoom(get().uiZoom, 'out')),
@@ -359,12 +507,14 @@ export const useAppStore = create<AppState>((set, get) => {
       saveFontSettings(next);
       applyFontSettings(next);
       set({ fontSettings: next });
+      persistPref({ fontSettings: next }, true);
     },
     resetFontSettings: () => {
       const next = { ...DEFAULT_FONT_SETTINGS };
       saveFontSettings(next);
       applyFontSettings(next);
       set({ fontSettings: next });
+      persistPref({ fontSettings: next }, true);
     },
     setModal: (modal) => set({ modal }),
     setSelection: (selection) => set({ selection }),
@@ -1116,5 +1266,176 @@ export const useAppStore = create<AppState>((set, get) => {
           t.id === tabId ? { ...t, title, tableName: tableName ?? t.tableName } : t
         ),
       })),
+
+    loadPreferences: async () => {
+      try {
+        const res = await apiFetch<{ preferences?: UserPreferences }>('/api/system/preferences');
+        const prefs = res?.preferences;
+        if (!prefs || typeof prefs !== 'object') return;
+
+        if (Object.keys(prefs).length === 0) {
+          const seed = collectLegacyLocalStoragePreferences();
+          if (Object.keys(seed).length > 0) {
+            sendPreferencesPatch(seed);
+          }
+          return;
+        }
+
+        const patch: Partial<AppState> = {};
+
+        if ((prefs.theme === 'light' || prefs.theme === 'dark') && !dirtyPrefKeys.has('theme')) {
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('nv_theme', prefs.theme);
+          }
+          if (typeof document !== 'undefined') {
+            document.documentElement.setAttribute('data-theme', prefs.theme);
+          }
+          patch.theme = prefs.theme;
+        }
+
+        if (typeof prefs.uiZoom === 'number' && !dirtyPrefKeys.has('uiZoom')) {
+          const z = clampUiZoom(prefs.uiZoom);
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('nv_ui_zoom', String(z));
+          }
+          applyUiZoom(z);
+          patch.uiZoom = z;
+        }
+
+        if (typeof prefs.sidebarWidth === 'number' && !dirtyPrefKeys.has('sidebarWidth')) {
+          const w = Math.round(Math.max(176, Math.min(460, prefs.sidebarWidth)));
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('nv_sidebar_width', String(w));
+          }
+          patch.sidebarWidth = w;
+        }
+
+        if (typeof prefs.infoPaneWidth === 'number' && !dirtyPrefKeys.has('infoPaneWidth')) {
+          const w = Math.round(Math.max(176, Math.min(420, prefs.infoPaneWidth)));
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('nv_infopane_width', String(w));
+          }
+          patch.infoPaneWidth = w;
+        }
+
+        if (prefs.fontSettings && !dirtyPrefKeys.has('fontSettings')) {
+          const nextFonts = normalizeFontSettings({
+            ...get().fontSettings,
+            ...prefs.fontSettings,
+          });
+          saveFontSettings(nextFonts);
+          applyFontSettings(nextFonts);
+          patch.fontSettings = nextFonts;
+        }
+
+        if (typeof prefs.autoCheckUpdates === 'boolean' && !dirtyPrefKeys.has('autoCheckUpdates')) {
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem('nv_update_auto_check', String(prefs.autoCheckUpdates));
+          }
+          patch.autoCheckUpdates = prefs.autoCheckUpdates;
+        }
+
+        if (
+          'skippedUpdateVersion' in prefs &&
+          prefs.skippedUpdateVersion !== undefined &&
+          !dirtyPrefKeys.has('skippedUpdateVersion')
+        ) {
+          const skipped = prefs.skippedUpdateVersion;
+          if (typeof window !== 'undefined') {
+            if (skipped) {
+              window.localStorage.setItem('nv_update_skipped_version', skipped);
+            } else {
+              window.localStorage.removeItem('nv_update_skipped_version');
+            }
+          }
+          patch.skippedUpdateVersion = skipped;
+        }
+
+        if (Object.keys(patch).length > 0) {
+          set(patch);
+        }
+      } catch {
+        // Ignore preference load failures silently
+      }
+    },
+
+    loadAppInfo: async () => {
+      try {
+        const info = await apiFetch<AppVersionInfo>('/api/system/info');
+        if (info.version) {
+          set({ appVersion: info.version });
+        }
+      } catch {
+        // Ignore version lookup failures silently
+      }
+    },
+
+    checkForUpdates: async (opts) => {
+      const seq = ++updateCheckSeq;
+      const manual = Boolean(opts?.manual);
+      const force = Boolean(opts?.force);
+      const shouldOpenModal = Boolean(opts?.openModal);
+
+      set((s) => ({
+        updateChecking: true,
+        ...(manual ? { updateError: null } : {}),
+        ...(shouldOpenModal ? { modal: { type: 'update' } } : s.modal ? {} : {}),
+      }));
+
+      try {
+        const data = await apiFetch<UpdateCheckResult>(
+          `/api/system/update-check${force ? '?force=1' : ''}`
+        );
+        if (seq !== updateCheckSeq) return;
+
+        set((s) => {
+          const nextModal =
+            manual
+              ? opts?.openModal === false
+                ? s.modal
+                : { type: 'update' as const }
+              : data.hasUpdate &&
+                  data.latestVersion !== s.skippedUpdateVersion &&
+                  s.modal === null
+                ? { type: 'update' as const }
+                : s.modal;
+
+          return {
+            updateInfo: data,
+            appVersion: data.currentVersion || s.appVersion,
+            updateChecking: false,
+            updateError: null,
+            modal: nextModal,
+          };
+        });
+      } catch (err) {
+        if (seq !== updateCheckSeq) return;
+        set({
+          updateChecking: false,
+          ...(manual
+            ? { updateError: err instanceof Error ? err.message : String(err) }
+            : {}),
+        });
+      }
+    },
+
+    skipUpdateVersion: (version) => {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('nv_update_skipped_version', version);
+      }
+      set((s) => ({
+        skippedUpdateVersion: version,
+        modal: s.modal?.type === 'update' ? null : s.modal,
+      }));
+      persistPref({ skippedUpdateVersion: version }, true);
+    },
+
+    setAutoCheckUpdates: (enabled) => {
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('nv_update_auto_check', String(enabled));
+      }
+      set({ autoCheckUpdates: enabled });
+      persistPref({ autoCheckUpdates: enabled }, true);
+    },
   };
 });
