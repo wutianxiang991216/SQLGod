@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Code2, Copy, Download, X } from 'lucide-react';
 import type { EntityCodeLang, EntityCodeResponse } from '../../../shared/types';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch, saveTextFile } from '../../utils/api';
 
@@ -19,7 +20,7 @@ export const EntityCodeGenModal: React.FC<{
   schema?: string;
   onClose: () => void;
 }> = ({ connectionId, database, tableName, schema, onClose }) => {
-  const { notify } = useAppStore();
+  const { notify } = useAppStore(useShallow((s) => ({ notify: s.notify })));
   const [lang, setLang] = useState<EntityCodeLang>('typescript');
   const [camelCase, setCamelCase] = useState(true);
   const [includeComments, setIncludeComments] = useState(true);
@@ -66,10 +67,15 @@ export const EntityCodeGenModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    >
       <div
         data-testid="entity-codegen-modal"
-        className="w-full max-w-3xl rounded-md shadow-2xl flex flex-col max-h-[86vh] overflow-hidden"
+        className="nv-sheet-in w-full max-w-3xl rounded-[12px] shadow-2xl flex flex-col max-h-[86vh] overflow-hidden"
         style={{
           background: 'var(--nv-bg-surface)',
           border: '1px solid var(--nv-border)',

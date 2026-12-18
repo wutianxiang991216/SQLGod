@@ -1,10 +1,11 @@
 import React from 'react';
 import { Lock, Minus, Plus } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { getConnectionColorStyles } from '../../../shared/connectionColors';
 import { useAppStore } from '../../store/useAppStore';
 import { getModifierLabel } from '../../utils/platform';
 
-export const StatusBar: React.FC = () => {
+export const StatusBar: React.FC = React.memo(() => {
   const {
     theme,
     connections,
@@ -17,7 +18,21 @@ export const StatusBar: React.FC = () => {
     zoomIn,
     zoomOut,
     resetZoom,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      connections: s.connections,
+      openIds: s.openIds,
+      selection: s.selection,
+      statusMessage: s.statusMessage,
+      tabs: s.tabs,
+      activeTabId: s.activeTabId,
+      uiZoom: s.uiZoom,
+      zoomIn: s.zoomIn,
+      zoomOut: s.zoomOut,
+      resetZoom: s.resetZoom,
+    }))
+  );
 
   const activeTab = tabs.find((t) => t.id === activeTabId);
   const connId = activeTab?.connectionId || selection?.connectionId;
@@ -124,4 +139,4 @@ export const StatusBar: React.FC = () => {
       </div>
     </footer>
   );
-};
+});

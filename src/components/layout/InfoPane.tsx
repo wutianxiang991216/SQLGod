@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Copy, Database, Info, Key, Table2 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   getConnectionColorLabel,
   getConnectionColorStyles,
@@ -8,7 +9,7 @@ import {
 import { useAppStore } from '../../store/useAppStore';
 import { ENGINE_META, EngineIcon } from '../common/EngineIcon';
 
-export const InfoPane: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth }) => {
+export const InfoPane: React.FC<{ effectiveWidth?: number }> = React.memo(({ effectiveWidth }) => {
   const {
     theme,
     showInfoPane,
@@ -21,9 +22,24 @@ export const InfoPane: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth
     structuresByKey,
     loadTableStructure,
     notify,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      showInfoPane: s.showInfoPane,
+      infoPaneWidth: s.infoPaneWidth,
+      selection: s.selection,
+      connections: s.connections,
+      openIds: s.openIds,
+      connectionVersions: s.connectionVersions,
+      summaryByConnDb: s.summaryByConnDb,
+      structuresByKey: s.structuresByKey,
+      loadTableStructure: s.loadTableStructure,
+      notify: s.notify,
+    }))
+  );
 
   useEffect(() => {
+    if (!showInfoPane) return;
     if (
       selection?.type === 'table' &&
       selection.connectionId &&
@@ -40,7 +56,7 @@ export const InfoPane: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth
         ).catch(() => {});
       }
     }
-  }, [selection, structuresByKey, loadTableStructure]);
+  }, [showInfoPane, selection, structuresByKey, loadTableStructure]);
 
   if (!showInfoPane) return null;
 
@@ -108,7 +124,7 @@ export const InfoPane: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth
         {conn && (
           <div className="space-y-2">
             <div className="flex items-center gap-2">
-              <EngineIcon engine={conn.engine} size={22} />
+              <EngineIcon engine={conn.engine} size={26} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <div className="font-semibold truncate">{conn.name}</div>
@@ -214,7 +230,7 @@ export const InfoPane: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth
               }}
             >
               <div className="font-semibold flex items-center gap-1.5">
-                <Table2 size={12} style={{ color: '#2b7cd3' }} />
+                <Table2 size={12} style={{ color: 'var(--nv-icon-blue)' }} />
                 <span>{structure.tableName}</span>
               </div>
               <div className="grid grid-cols-2 gap-1">
@@ -338,4 +354,4 @@ export const InfoPane: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth
       </div>
     </aside>
   );
-};
+});

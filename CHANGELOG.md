@@ -2,6 +2,33 @@
 
 本文件记录 **SQLGod** 各正式版本的功能新增、体验优化与问题修复；语义化版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.4.0] - 2026-12-18
+
+### ✨ 新增功能
+- **端到端加密云同步（5 种云后端，零新增依赖）**
+  - 支持 **WebDAV**（默认推荐，适配坚果云 / NAS / Alist）、**SSH / SFTP**（复用内置 `ssh2` 直连自有云服务器，支持密码与私钥+口令认证、`~/` 路径展开及原子重命名回退）、**Git 私有仓库**（Gitee / GitHub）、**S3 兼容对象存储**（阿里云 OSS / 腾讯云 COS / Cloudflare R2 / MinIO，AWS SigV4 签名）与 **同步盘文件夹**（OneDrive / iCloud / 百度网盘同步目录等，Electron 端内置原生目录选择器）。
+  - 采用本地 `scrypt` + `AES-256-GCM` 端到端加密，云端仅保存密文快照；支持连接、文件夹、已保存查询、SQL 片段、筛选预设、历史记录、偏好设置、ER 模型、BI 图表与自动化作业共 **10 项范围**的三方智能合并，并支持跨机器 `secret.key` 自动重加密与 `includeSecrets` 开关（关闭时保留本机密码）。
+  - 自动将内置示例 SQLite 路径令牌化（`__SQLGOD_DEMO__/...`）并在目标机器重映射；支持启动同步与定时自动同步、手动「立即同步 / 上传覆盖云端 / 下载覆盖本机」，并在同步覆盖前自动滚动保留 **5 份本地恢复点**支持一键还原。
+  - 顶部状态栏新增「云同步」入口角标，实时反馈未启用 / 已启用 / 同步中 / 异常状态。
+
+### 🎨 视觉与交互优化
+- **Apple HIG（macOS Sequoia / SF Symbols）全套应用内图标重构**
+  - 为全部 **18 款数据库引擎**（9 款常用 + 9 款国产）重绘统一的 `21×21` 连贯圆角矩形（Squircle）徽标，搭配上下双色渐变、顶部高光内描边与 `useId()` 独立渐变 ID，消除同屏重复渲染时的 SVG ID 冲突；保留此前选定的 1A 极简双色扁平 2D 桌面应用图标。
+  - 在全局 `@layer base` 中为 Lucide 默认 `stroke-width="2"` 图标按尺寸梯度校准 SF Symbols 光学线宽（`9–12px: 1.75px`、常规 `1.6px`、`17–19px: 1.55px`、`20–24px: 1.45px`），同时保留显式自定义线宽；定义浅/深色自适应 `--nv-icon-*` 系统语义色令牌。
+  - 顶部工具栏去除高饱和彩虹色，改为克制的单色层级（仅主操作「连接」及激活态使用系统强调色），并同步替换新建查询、结构同步、数据传输、备份、运行 SQL 与设计表等图标；对象网格视图升级为 `40×40` 圆角语义染色图块，侧栏文件夹增加 Finder 风格半透明填充并修复深色模式在线状态点外环。
+- **Apple HIG 交互逻辑全面升级**
+  - 新增队列式原生感 `AlertDialog`（`confirmDialog` / `promptDialog`），全面替换源码中全部 **10 处**阻塞式 `window.confirm` / `window.prompt`；破坏性操作遵循「左取消、右红色危险按钮」规范并默认聚焦取消，支持输入行内校验、`Enter` 提交与 `Esc` 取消。
+  - 精简顶部工具栏为 **3 组共 9 项高频核心操作**（`1280×800` 下完整展示、零裁切），其余 9 项工具收拢至外部独立锚点的 **「更多」** 弹出菜单（「数据与脚本」/「高级工具」）；顶部菜单栏支持 macOS 风格悬停滑移切换与 `Esc` 关闭。
+  - 补全全局快捷键与手势：IME 输入法组合态保护、忙碌弹窗（`data-modal-busy`）与 `Esc` 分层防误关、未保存标签页关闭二次确认、`Cmd/Ctrl+Shift+T` 恢复最近关闭标签（最多 10 条）、`Cmd/Ctrl+1~9` 与 `Ctrl+Tab` 切标签、`Cmd/Ctrl+Shift+B` 切换右侧检查器、双击标签栏空白区新建查询，以及 Spotlight `QuickSearchModal` 与 `ContextMenu` 完整方向键/子菜单键盘导航、侧栏与对象筛选一键清空。
+
+### ⚡ 性能与轻量化
+- **首屏分包与渲染降耗**：将 `TableDataView`、`ConnectionModal`、`QuickSearchModal`、`NewDatabaseModal` 转为 `React.lazy` 按需加载并设置 Vite `build.target: 'es2022'`，首屏主入口包由 `489.02 kB` 降至约 `399 kB`（`-18.4%`）；布局与高频视图改用 Zustand `useShallow` 精准订阅并配合 `React.memo`，侧栏/检查器拖拽采用 `requestAnimationFrame` 节流，Toast 队列上限 5 条。
+- **软件渲染与系统偏好适配**：Windows / Linux 非硬件加速环境下自动启用 `nv-lite-effects` 禁用重 CPU `backdrop-filter` / `backdrop-blur`（macOS 保留原生毛玻璃），并适配 `prefers-reduced-motion` 与 `prefers-reduced-transparency`。
+- **Electron 零闪烁启动与安全内存防护**：启动前预读已保存主题背景色并采用 `show: false` + `ready-to-show` 显现（含超时兜底），通过多显示器工作区校验持久化还原窗口尺寸与位置（`window-state.json`），启用 `backgroundThrottling: true`；为 `dialog:openFile` 新增 `includeContent` 参数（选择 SQLite 文件跳过整库读取）与 `64 MB` 超限保护，避免大文件 base64 读取导致 OOM。
+- **后端零空转与按需加载**：自动化调度器改为仅在存在启用定时任务时运行 `.unref()` 定时器，无启用任务时自动清除；`sshTunnel` 改为动态按需加载 `ssh2`（服务端空闲 RSS 约 `61 MB`，无重型驱动常驻缓存）。
+
+---
+
 ## [1.3.0] - 2026-12-17
 
 ### ✨ 新增功能

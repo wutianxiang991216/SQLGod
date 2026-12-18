@@ -7,7 +7,7 @@ import type {
   EntityCodeRequest,
   ErModelDocument,
 } from '../../shared/types';
-import { runAutomationJob } from '../core/automationManager';
+import { runAutomationJob, syncAutomationScheduler } from '../core/automationManager';
 import { generateEntityCode } from '../core/codeGenerator';
 import {
   createBackup,
@@ -256,11 +256,17 @@ premiumRouter.get('/automation/jobs', (_req, res) => {
 });
 
 premiumRouter.post('/automation/jobs', (req, res) => {
-  res.json(saveAutomationJob(req.body));
+  const saved = saveAutomationJob(req.body);
+  syncAutomationScheduler();
+  res.json(saved);
 });
 
 premiumRouter.delete('/automation/jobs/:id', (req, res) => {
-  res.json({ ok: deleteAutomationJob(String(req.params.id)) });
+  const ok = deleteAutomationJob(String(req.params.id));
+  if (ok) {
+    syncAutomationScheduler();
+  }
+  res.json({ ok });
 });
 
 premiumRouter.post('/automation/jobs/:id/run', async (req, res, next) => {

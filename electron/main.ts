@@ -4,7 +4,6 @@ import {
   dialog,
   ipcMain,
   Menu,
-  screen,
   shell,
   type BrowserWindowConstructorOptions,
 } from 'electron';
@@ -16,10 +15,18 @@ import { connectionManager } from '../server/drivers/connectionManager';
 import { stopAutomationScheduler } from '../server/core/automationManager';
 import { startServer } from '../server/index';
 import { registerAutoUpdater } from './updater';
+import {
+  attachWindowStateTracker,
+  getSavedWindowBackgroundColor,
+  loadWindowState,
+  WINDOW_MIN_HEIGHT,
+  WINDOW_MIN_WIDTH,
+} from './windowState';
 
 const isMac = process.platform === 'darwin';
 const isLinux = process.platform === 'linux';
 const PREFERRED_ELECTRON_PORT = 17381;
+const MAX_OPEN_FILE_CONTENT_BYTES = 64 * 1024 * 1024;
 app.setName('SQLGod');
 
 let mainWindow: BrowserWindow | null = null;
@@ -147,20 +154,26 @@ async function createMainWindow(): Promise<void> {
       targetUrl = `http://127.0.0.1:${backendPort}`;
     }
 
-    const { width: waW, height: waH } = screen.getPrimaryDisplay().workAreaSize;
+    const initialState = loadWindowState();
+    const backgroundColor = getSavedWindowBackgroundColor();
     const windowOptions: BrowserWindowConstructorOptions = {
-      width: Math.min(1440, Math.max(960, waW - 40)),
-      height: Math.min(900, Math.max(620, waH - 40)),
-      minWidth: 820,
-      minHeight: 560,
+      width: initialState.width,
+      height: initialState.height,
+      ...(initialState.x !== undefined && initialState.y !== undefined
+        ? { x: initialState.x, y: initialState.y }
+        : {}),
+      minWidth: WINDOW_MIN_WIDTH,
+      minHeight: WINDOW_MIN_HEIGHT,
+      show: false,
       title: 'SQLGod',
       icon: path.join(baseAppPath, 'build', 'icon.png'),
-      backgroundColor: '#1e2228',
+      backgroundColor,
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
         nodeIntegration: false,
         spellcheck: false,
+        backgroundThrottling: true,
       },
       ...(isMac
         ? {
@@ -174,6 +187,40 @@ async function createMainWindow(): Promise<void> {
     };
 
     mainWindow = new BrowserWindow(windowOptions);
+    const tracker = attachWindowStateTracker(mainWindow, initialState);
+
+    let revealed = false;
+    let revealFallbackTimer: NodeJS.Timeout | null = null;
+    const revealWindow = () => {
+      if (revealed) return;
+      revealed = true;
+      if (revealFallbackTimer) {
+        clearTimeout(revealFallbackTimer);
+        revealFallbackTimer = null;
+      }
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      if (initialState.isMaximized && !mainWindow.isMaximized()) {
+        mainWindow.maximize();
+      }
+      tracker.markRevealed();
+      if (!mainWindow.isVisible()) {
+        mainWindow.show();
+      }
+    };
+
+    mainWindow.once('ready-to-show', revealWindow);
+    revealFallbackTimer = setTimeout(revealWindow, 3500);
+    revealFallbackTimer.unref?.();
+
+    mainWindow.on('closed', () => {
+      if (revealFallbackTimer) {
+        clearTimeout(revealFallbackTimer);
+        revealFallbackTimer = null;
+      }
+      tracker.dispose();
+      mainWindow = null;
+    });
+
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
       if (isSafeHttpsUrl(url)) {
         void shell.openExternal(url);
@@ -181,10 +228,6 @@ async function createMainWindow(): Promise<void> {
       return { action: 'deny' };
     });
     await mainWindow.loadURL(targetUrl);
-
-    mainWindow.on('closed', () => {
-      mainWindow = null;
-    });
   })().finally(() => {
     creatingWindow = null;
   });
@@ -226,18 +269,36 @@ ipcMain.handle(
   'dialog:openFile',
   async (
     _event,
-    opts?: { title?: string; filters?: { name: string; extensions: string[] }[] }
+    opts?: {
+      title?: string;
+      filters?: { name: string; extensions: string[] }[];
+      defaultPath?: string;
+      includeContent?: boolean;
+    }
   ) => {
     const res = await dialog.showOpenDialog({
       title: opts?.title || '选择文件',
+      defaultPath: opts?.defaultPath || undefined,
       properties: ['openFile'],
       filters: opts?.filters,
     });
     if (res.canceled || res.filePaths.length === 0) return null;
     const filePath = res.filePaths[0];
+    const name = path.basename(filePath);
+    if (opts?.includeContent === false) {
+      return {
+        filePath,
+        name,
+        contentBase64: '',
+      };
+    }
+    const stat = fs.statSync(filePath);
+    if (stat.size > MAX_OPEN_FILE_CONTENT_BYTES) {
+      throw new Error('文件过大（超过 64 MB），请拆分后再导入');
+    }
     return {
       filePath,
-      name: path.basename(filePath),
+      name,
       contentBase64: fs.readFileSync(filePath).toString('base64'),
     };
   }
@@ -264,6 +325,19 @@ ipcMain.handle(
       fs.writeFileSync(res.filePath, Buffer.from(opts.contentBase64, 'base64'));
     }
     return { filePath: res.filePath };
+  }
+);
+
+ipcMain.handle(
+  'dialog:openDirectory',
+  async (_event, opts?: { title?: string; defaultPath?: string }) => {
+    const res = await dialog.showOpenDialog({
+      title: opts?.title || '选择同步文件夹',
+      defaultPath: opts?.defaultPath || undefined,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    return res.filePaths[0];
   }
 );
 

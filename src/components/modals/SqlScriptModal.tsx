@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FileCode2, Play, Save, X } from 'lucide-react';
 import type { SyncDeployResponse } from '../../../shared/types';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch, saveTextFile } from '../../utils/api';
 
@@ -11,7 +12,12 @@ export const SqlScriptModal: React.FC<{
   tables?: string[];
   onClose: () => void;
 }> = ({ mode, connectionId, database, tables, onClose }) => {
-  const { loadDatabaseSummary, notify } = useAppStore();
+  const { loadDatabaseSummary, notify } = useAppStore(
+    useShallow((s) => ({
+      loadDatabaseSummary: s.loadDatabaseSummary,
+      notify: s.notify,
+    }))
+  );
   const [includeStructure, setIncludeStructure] = useState(true);
   const [includeData, setIncludeData] = useState(true);
   const [dumpSql, setDumpSql] = useState('');
@@ -74,13 +80,19 @@ export const SqlScriptModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+    <div
+      data-modal-busy={busy ? 'true' : undefined}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+    >
       <div
         style={{
           background: 'var(--nv-bg-surface)',
           border: '1px solid var(--nv-border)',
         }}
-        className="w-full max-w-[660px] rounded shadow-2xl overflow-hidden flex flex-col text-[12px]"
+        className="nv-sheet-in w-full max-w-[660px] rounded-[12px] shadow-2xl overflow-hidden flex flex-col text-[12px]"
       >
         <div
           style={{

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, X } from 'lucide-react';
 import type { ExportFormat } from '../../../shared/types';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch, saveDownloadedFile } from '../../utils/api';
 
@@ -10,7 +11,12 @@ export const ExportWizardModal: React.FC<{
   initialTable?: string;
   onClose: () => void;
 }> = ({ connectionId, database, initialTable, onClose }) => {
-  const { summaryByConnDb, notify } = useAppStore();
+  const { summaryByConnDb, notify } = useAppStore(
+    useShallow((s) => ({
+      summaryByConnDb: s.summaryByConnDb,
+      notify: s.notify,
+    }))
+  );
   const tables = summaryByConnDb[`${connectionId}::${database}`]?.tables || [];
 
   const [tableName, setTableName] = useState(initialTable || tables[0]?.name || '');
@@ -48,13 +54,19 @@ export const ExportWizardModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+    <div
+      data-modal-busy={busy ? 'true' : undefined}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+    >
       <div
         style={{
           background: 'var(--nv-bg-surface)',
           border: '1px solid var(--nv-border)',
         }}
-        className="w-full max-w-[460px] rounded shadow-2xl overflow-hidden flex flex-col text-[12px]"
+        className="nv-sheet-in w-full max-w-[460px] rounded-[12px] shadow-2xl overflow-hidden flex flex-col text-[12px]"
       >
         <div
           style={{

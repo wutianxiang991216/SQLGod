@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -11,18 +11,20 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
-  FunctionSquare,
   Lock,
   Palette,
   Plus,
   RefreshCw,
   Search,
+  SquareFunction,
   Table2,
   Terminal,
   Trash2,
   Unlock,
+  X,
   Zap,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   CONNECTION_COLOR_PRESETS,
   getConnectionColorStyles,
@@ -32,10 +34,11 @@ import {
 import type { ConnectionConfig } from '../../../shared/types';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch } from '../../utils/api';
+import { confirmDialog, promptDialog } from '../../utils/dialog';
 import { ContextMenu, type ContextMenuItem } from '../common/ContextMenu';
 import { EngineIcon } from '../common/EngineIcon';
 
-export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWidth }) => {
+export const SidebarTree: React.FC<{ effectiveWidth?: number }> = React.memo(({ effectiveWidth }) => {
   const {
     theme,
     showSidebar,
@@ -78,7 +81,51 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
     openUserManagerTab,
     setModal,
     notify,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      showSidebar: s.showSidebar,
+      connections: s.connections,
+      folders: s.folders,
+      openIds: s.openIds,
+      databasesByConn: s.databasesByConn,
+      summaryByConnDb: s.summaryByConnDb,
+      expandedNodes: s.expandedNodes,
+      loadingNodes: s.loadingNodes,
+      selection: s.selection,
+      sidebarWidth: s.sidebarWidth,
+      setSelection: s.setSelection,
+      toggleExpandNode: s.toggleExpandNode,
+      setExpandNode: s.setExpandNode,
+      createFolder: s.createFolder,
+      renameFolder: s.renameFolder,
+      deleteFolder: s.deleteFolder,
+      moveConnectionToFolder: s.moveConnectionToFolder,
+      toggleConnectionReadOnly: s.toggleConnectionReadOnly,
+      setConnectionColor: s.setConnectionColor,
+      openConnection: s.openConnection,
+      closeConnection: s.closeConnection,
+      deleteConnection: s.deleteConnection,
+      duplicateConnection: s.duplicateConnection,
+      loadDatabases: s.loadDatabases,
+      loadDatabaseSummary: s.loadDatabaseSummary,
+      openTableTab: s.openTableTab,
+      openQueryTab: s.openQueryTab,
+      openTableDesignTab: s.openTableDesignTab,
+      openRedisTab: s.openRedisTab,
+      openEsConsoleTab: s.openEsConsoleTab,
+      openDataSyncTab: s.openDataSyncTab,
+      openStructureSyncTab: s.openStructureSyncTab,
+      openErModelTab: s.openErModelTab,
+      openDataTransferTab: s.openDataTransferTab,
+      openDataGenTab: s.openDataGenTab,
+      openBackupTab: s.openBackupTab,
+      openMonitorTab: s.openMonitorTab,
+      openUserManagerTab: s.openUserManagerTab,
+      setModal: s.setModal,
+      notify: s.notify,
+    }))
+  );
 
   const [filterText, setFilterText] = useState('');
   const [draggingConnId, setDraggingConnId] = useState<string | null>(null);
@@ -96,6 +143,18 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
     y: number;
     items: ContextMenuItem[];
   } | null>(null);
+
+  useEffect(() => {
+    if (!folderModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setFolderModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [folderModal]);
 
   interface FolderTreeNode {
     name: string;
@@ -530,18 +589,27 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
           label: '复制表...',
           icon: <Copy size={13} />,
           onClick: async () => {
-            const copyName = window.prompt('输入新表名:', `${tableName}_copy`);
-            if (!copyName) return;
+            const copyName = await promptDialog({
+              title: '复制表',
+              message: `为「${tableName}」的副本输入新表名`,
+              defaultValue: `${tableName}_copy`,
+              placeholder: '输入新表名',
+              confirmLabel: '复制',
+              cancelLabel: '取消',
+              validate: (v) => (!v.trim() ? '表名不能为空' : null),
+            });
+            if (!copyName || !copyName.trim()) return;
+            const trimmedCopyName = copyName.trim();
             try {
               await apiFetch(
                 `/api/objects/${conn.id}/${encodeURIComponent(dbName)}/tables/${encodeURIComponent(tableName)}/duplicate`,
                 {
                   method: 'POST',
-                  body: JSON.stringify({ newTableName: copyName, withData: true, schema }),
+                  body: JSON.stringify({ newTableName: trimmedCopyName, withData: true, schema }),
                 }
               );
               await loadDatabaseSummary(conn.id, dbName);
-              notify('success', '表已复制', copyName);
+              notify('success', '表已复制', trimmedCopyName);
             } catch (err) {
               notify('error', '复制表失败', err instanceof Error ? err.message : String(err));
             }
@@ -552,13 +620,24 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
           label: '清空表',
           danger: true,
           onClick: async () => {
-            if (!window.confirm(`确定清空表 "${tableName}" 中的所有记录吗？`)) return;
-            await apiFetch(
-              `/api/objects/${conn.id}/${encodeURIComponent(dbName)}/tables/${encodeURIComponent(tableName)}/truncate`,
-              { method: 'POST', body: JSON.stringify({ schema }) }
-            );
-            await loadDatabaseSummary(conn.id, dbName);
-            notify('success', '表已清空', tableName);
+            const ok = await confirmDialog({
+              title: '清空表数据',
+              message: `确定清空表「${tableName}」中的所有记录吗？此操作不可撤销。`,
+              confirmLabel: '清空表',
+              cancelLabel: '取消',
+              destructive: true,
+            });
+            if (!ok) return;
+            try {
+              await apiFetch(
+                `/api/objects/${conn.id}/${encodeURIComponent(dbName)}/tables/${encodeURIComponent(tableName)}/truncate`,
+                { method: 'POST', body: JSON.stringify({ schema }) }
+              );
+              await loadDatabaseSummary(conn.id, dbName);
+              notify('success', '表已清空', tableName);
+            } catch (err) {
+              notify('error', '清空表失败', err instanceof Error ? err.message : String(err));
+            }
           },
         },
         {
@@ -567,14 +646,25 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
           danger: true,
           icon: <Trash2 size={13} />,
           onClick: async () => {
-            if (!window.confirm(`确定永久删除表 "${tableName}" 吗？`)) return;
-            const qs = schema ? `?schema=${encodeURIComponent(schema)}` : '';
-            await apiFetch(
-              `/api/objects/${conn.id}/${encodeURIComponent(dbName)}/tables/${encodeURIComponent(tableName)}${qs}`,
-              { method: 'DELETE' }
-            );
-            await loadDatabaseSummary(conn.id, dbName);
-            notify('success', '表已删除', tableName);
+            const ok = await confirmDialog({
+              title: '删除表',
+              message: `确定永久删除表「${tableName}」吗？表结构与数据将无法恢复。`,
+              confirmLabel: '删除表',
+              cancelLabel: '取消',
+              destructive: true,
+            });
+            if (!ok) return;
+            try {
+              const qs = schema ? `?schema=${encodeURIComponent(schema)}` : '';
+              await apiFetch(
+                `/api/objects/${conn.id}/${encodeURIComponent(dbName)}/tables/${encodeURIComponent(tableName)}${qs}`,
+                { method: 'DELETE' }
+              );
+              await loadDatabaseSummary(conn.id, dbName);
+              notify('success', '表已删除', tableName);
+            } catch (err) {
+              notify('error', '删除表失败', err instanceof Error ? err.message : String(err));
+            }
           },
         },
       ],
@@ -603,15 +693,34 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
         <div className="relative flex-1">
           <Search
             size={12}
-            className="absolute left-2.5 top-[7px] pointer-events-none"
+            className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
             style={{ color: 'var(--nv-text-muted)' }}
           />
           <input
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && filterText) {
+                e.preventDefault();
+                e.stopPropagation();
+                setFilterText('');
+              }
+            }}
             placeholder="筛选连接与对象..."
-            className="nv-input w-full !pl-7 pr-2 !h-[26px] !rounded-[7px] text-[11.5px]"
+            className="nv-input w-full !pl-7 !pr-7 !h-[26px] !rounded-[7px] text-[11.5px]"
           />
+          {filterText && (
+            <button
+              type="button"
+              aria-label="清除筛选"
+              title="清除筛选 (Esc)"
+              onClick={() => setFilterText('')}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-[var(--nv-bg-toolbar-hover)] cursor-pointer"
+              style={{ color: 'var(--nv-text-muted)' }}
+            >
+              <X size={11} />
+            </button>
+          )}
         </div>
         <button
           data-testid="sidebar-new-folder-btn"
@@ -735,16 +844,19 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                   </button>
 
                   <div className="relative shrink-0">
-                    <EngineIcon engine={conn.engine} size={15} />
+                    <EngineIcon engine={conn.engine} size={17} />
                     {isOpen && (
                       <span
-                        className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white"
-                        style={{ background: 'var(--nv-green)' }}
+                        className="absolute -bottom-0.5 -right-0.5 w-[7px] h-[7px] rounded-full"
+                        style={{
+                          background: 'var(--nv-green)',
+                          boxShadow: '0 0 0 1.5px var(--nv-bg-sidebar)',
+                        }}
                       />
                     )}
                   </div>
 
-                  <span className="truncate flex-1 font-medium">{conn.name}</span>
+                  <span title={conn.name} className="truncate flex-1 font-medium">{conn.name}</span>
 
                   {cs && (
                     <span
@@ -815,7 +927,7 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                 ? 'var(--nv-bg-selected)'
                                 : 'transparent',
                             }}
-                            className="flex items-center gap-1.5 px-1.5 py-1 mx-1 rounded-[4px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
+                            className="flex items-center gap-1.5 px-1.5 py-1 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
                           >
                             <button
                               onClick={(e) => {
@@ -832,13 +944,15 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                             </button>
                             <Database
                               size={13}
+                              fill={summary ? 'currentColor' : 'none'}
+                              fillOpacity={summary ? 0.14 : 0}
                               style={{
                                 color: summary
-                                  ? 'var(--nv-green)'
-                                  : 'var(--nv-text-secondary)',
+                                  ? 'var(--nv-icon-green)'
+                                  : 'var(--nv-text-muted)',
                               }}
                             />
-                            <span className="truncate flex-1">{db.name}</span>
+                            <span title={db.name} className="truncate flex-1">{db.name}</span>
                             {db.tableCount !== undefined && (
                               <span
                                 className="text-[10px] px-1 rounded"
@@ -863,7 +977,7 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                       category: 'tables',
                                     });
                                   }}
-                                  className="flex items-center gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                                  className="flex items-center gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
                                 >
                                   {expandedNodes[`cat:${conn.id}:${db.name}:tables`] ? (
                                     <ChevronDown size={11} className="opacity-70" />
@@ -871,9 +985,19 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                     <ChevronRight size={11} className="opacity-70" />
                                   )}
                                   {expandedNodes[`cat:${conn.id}:${db.name}:tables`] ? (
-                                    <FolderOpen size={13} style={{ color: 'var(--nv-accent)' }} />
+                                    <FolderOpen
+                                      size={13}
+                                      fill="currentColor"
+                                      fillOpacity={0.15}
+                                      style={{ color: 'var(--nv-icon-blue)' }}
+                                    />
                                   ) : (
-                                    <Folder size={13} style={{ color: 'var(--nv-accent)' }} />
+                                    <Folder
+                                      size={13}
+                                      fill="currentColor"
+                                      fillOpacity={0.15}
+                                      style={{ color: 'var(--nv-icon-blue)' }}
+                                    />
                                   )}
                                   <span>
                                     {conn.engine === 'elasticsearch' ? '索引' : '表'} ({filteredTables.length})
@@ -912,15 +1036,15 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                               ? 'var(--nv-bg-selected)'
                                               : 'transparent',
                                           }}
-                                          className="flex items-center justify-between gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                                          className="flex items-center justify-between gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
                                         >
                                           <span className="flex items-center gap-1.5 min-w-0">
                                             <Table2
                                               size={12}
                                               className="shrink-0"
-                                              style={{ color: '#2b7cd3' }}
+                                              style={{ color: 'var(--nv-icon-blue)' }}
                                             />
-                                            <span className="truncate">{tbl.name}</span>
+                                            <span title={tbl.name} className="truncate">{tbl.name}</span>
                                           </span>
                                           {tbl.rowCount !== undefined && (
                                             <span
@@ -949,14 +1073,14 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                       category: 'views',
                                     });
                                   }}
-                                  className="flex items-center gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                                  className="flex items-center gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
                                 >
                                   {expandedNodes[`cat:${conn.id}:${db.name}:views`] ? (
                                     <ChevronDown size={11} className="opacity-70" />
                                   ) : (
                                     <ChevronRight size={11} className="opacity-70" />
                                   )}
-                                  <Eye size={13} style={{ color: '#059669' }} />
+                                  <Eye size={13} style={{ color: 'var(--nv-icon-teal)' }} />
                                   <span>
                                     {conn.engine === 'elasticsearch' ? '别名' : '视图'} ({filteredViews.length})
                                   </span>
@@ -964,27 +1088,39 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
 
                                 {expandedNodes[`cat:${conn.id}:${db.name}:views`] && (
                                   <div className="pl-4">
-                                    {filteredViews.map((v) => (
-                                      <div
-                                        key={v.name}
-                                        onClick={() =>
-                                          setSelection({
-                                            type: 'view',
-                                            connectionId: conn.id,
-                                            database: db.name,
-                                            name: v.name,
-                                            schema: v.schema,
-                                          })
-                                        }
-                                        onDoubleClick={() =>
-                                          openTableTab(conn.id, db.name, v.name, v.schema)
-                                        }
-                                        className="flex items-center gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
-                                      >
-                                        <Eye size={12} style={{ color: '#059669' }} />
-                                        <span className="truncate">{v.name}</span>
-                                      </div>
-                                    ))}
+                                    {filteredViews.map((v) => {
+                                      const isViewSel =
+                                        selection?.type === 'view' &&
+                                        selection.connectionId === conn.id &&
+                                        selection.database === db.name &&
+                                        selection.name === v.name;
+                                      return (
+                                        <div
+                                          key={v.name}
+                                          onClick={() =>
+                                            setSelection({
+                                              type: 'view',
+                                              connectionId: conn.id,
+                                              database: db.name,
+                                              name: v.name,
+                                              schema: v.schema,
+                                            })
+                                          }
+                                          onDoubleClick={() =>
+                                            openTableTab(conn.id, db.name, v.name, v.schema)
+                                          }
+                                          style={{
+                                            background: isViewSel
+                                              ? 'var(--nv-bg-selected)'
+                                              : 'transparent',
+                                          }}
+                                          className="flex items-center gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
+                                        >
+                                          <Eye size={12} className="shrink-0" style={{ color: 'var(--nv-icon-teal)' }} />
+                                          <span title={v.name} className="truncate">{v.name}</span>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
@@ -1000,10 +1136,10 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                     category: 'functions',
                                   });
                                 }}
-                                className="flex items-center gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                                className="flex items-center gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
                               >
                                 <ChevronRight size={11} className="opacity-50" />
-                                <FunctionSquare size={13} style={{ color: '#8b5cf6' }} />
+                                <SquareFunction size={13} style={{ color: 'var(--nv-icon-purple)' }} />
                                 <span>函数 ({summary.functions.length})</span>
                               </div>
 
@@ -1019,35 +1155,47 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                                       category: 'triggers',
                                     });
                                   }}
-                                  className="flex items-center gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                                  className="flex items-center gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
                                 >
                                   {expandedNodes[`cat:${conn.id}:${db.name}:triggers`] ? (
                                     <ChevronDown size={11} className="opacity-70" />
                                   ) : (
                                     <ChevronRight size={11} className="opacity-70" />
                                   )}
-                                  <Zap size={13} style={{ color: '#d97706' }} />
+                                  <Zap size={13} style={{ color: 'var(--nv-icon-orange)' }} />
                                   <span>触发器 ({summary.triggers.length})</span>
                                 </div>
                                 {expandedNodes[`cat:${conn.id}:${db.name}:triggers`] && (
                                   <div className="pl-4">
-                                    {summary.triggers.map((tr) => (
-                                      <div
-                                        key={tr.name}
-                                        onClick={() =>
-                                          setSelection({
-                                            type: 'trigger',
-                                            connectionId: conn.id,
-                                            database: db.name,
-                                            name: tr.name,
-                                          })
-                                        }
-                                        className="flex items-center gap-1.5 px-1.5 py-0.5 cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
-                                      >
-                                        <Zap size={12} style={{ color: '#d97706' }} />
-                                        <span className="truncate">{tr.name}</span>
-                                      </div>
-                                    ))}
+                                    {summary.triggers.map((tr) => {
+                                      const isTrigSel =
+                                        selection?.type === 'trigger' &&
+                                        selection.connectionId === conn.id &&
+                                        selection.database === db.name &&
+                                        selection.name === tr.name;
+                                      return (
+                                        <div
+                                          key={tr.name}
+                                          onClick={() =>
+                                            setSelection({
+                                              type: 'trigger',
+                                              connectionId: conn.id,
+                                              database: db.name,
+                                              name: tr.name,
+                                            })
+                                          }
+                                          style={{
+                                            background: isTrigSel
+                                              ? 'var(--nv-bg-selected)'
+                                              : 'transparent',
+                                          }}
+                                          className="flex items-center gap-1.5 px-1.5 py-0.5 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] transition-colors"
+                                        >
+                                          <Zap size={12} className="shrink-0" style={{ color: 'var(--nv-icon-orange)' }} />
+                                          <span title={tr.name} className="truncate">{tr.name}</span>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>
@@ -1108,7 +1256,7 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                     outline: isDropTarget ? '1px dashed var(--nv-accent)' : 'none',
                     color: 'var(--nv-text-secondary)',
                   }}
-                  className="flex items-center gap-1 px-2 py-1 mx-1 rounded-[4px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] select-none transition-colors"
+                  className="flex items-center gap-1 px-2 py-1 mx-1 rounded-[6px] cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] select-none transition-colors"
                 >
                   {isCollapsed ? (
                     <ChevronRight size={12} className="shrink-0 opacity-75" />
@@ -1116,11 +1264,23 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
                     <ChevronDown size={12} className="shrink-0 opacity-75" />
                   )}
                   {isCollapsed ? (
-                    <Folder size={13} className="shrink-0" style={{ color: 'var(--nv-accent)' }} />
+                    <Folder
+                      size={14}
+                      className="shrink-0"
+                      fill="currentColor"
+                      fillOpacity={0.18}
+                      style={{ color: 'var(--nv-icon-blue)' }}
+                    />
                   ) : (
-                    <FolderOpen size={13} className="shrink-0" style={{ color: 'var(--nv-accent)' }} />
+                    <FolderOpen
+                      size={14}
+                      className="shrink-0"
+                      fill="currentColor"
+                      fillOpacity={0.16}
+                      style={{ color: 'var(--nv-icon-blue)' }}
+                    />
                   )}
-                  <span className="truncate flex-1 font-semibold text-[11.5px]">
+                  <span title={node.fullPath} className="truncate flex-1 font-semibold text-[11.5px]">
                     {node.name}
                   </span>
                   <span
@@ -1197,10 +1357,15 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
 
       {/* In-app Folder Management Dialog (macOS Frosted Glass Sheet, Electron safe) */}
       {folderModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-[2px] p-3">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-3"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setFolderModal(null);
+          }}
+        >
           <div
             data-testid="folder-action-modal"
-            className="nv-glass w-full max-w-sm rounded-[12px] p-4 space-y-3"
+            className="nv-glass nv-sheet-in w-full max-w-sm rounded-[12px] p-4 space-y-3"
             style={{ color: 'var(--nv-text)' }}
           >
             <div className="font-semibold text-[13px]">
@@ -1289,4 +1454,6 @@ export const SidebarTree: React.FC<{ effectiveWidth?: number }> = ({ effectiveWi
       )}
     </aside>
   );
-};
+});
+
+SidebarTree.displayName = 'SidebarTree';

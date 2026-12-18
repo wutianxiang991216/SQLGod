@@ -16,3 +16,15 @@ export function isMacElectron(): boolean {
 export function getModifierLabel(): string {
   return isMacPlatform() ? '⌘' : 'Ctrl+';
 }
+
+export function getInspectorShortcutLabel(): string {
+  return isMacPlatform() ? '⌘⇧B' : 'Ctrl+Shift+B';
+}
+
+export function getReopenTabShortcutLabel(): string {
+  return isMacPlatform() ? '⌘⇧T' : 'Ctrl+Shift+T';
+}
+
+export function shouldUseLiteEffects(): boolean {
+  return typeof document !== 'undefined' && !isMacPlatform();
+}

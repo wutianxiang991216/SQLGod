@@ -203,19 +203,40 @@ export async function runAutomationJob(jobId: string): Promise<AutomationRunLog>
   return log;
 }
 
-export function startAutomationScheduler(): void {
+function isJobScheduled(job: AutomationJob): boolean {
+  return Boolean(job.enabled && job.intervalMinutes && job.intervalMinutes > 0);
+}
+
+/**
+ * Starts the 60s scheduler only while at least one enabled job has an interval,
+ * and stops it immediately when none remain.
+ */
+export function syncAutomationScheduler(): void {
+  const jobs = listAutomationJobs();
+  if (!jobs.some(isJobScheduled)) {
+    stopAutomationScheduler();
+    return;
+  }
   if (schedulerTimer) return;
   schedulerTimer = setInterval(() => {
+    const scheduled = listAutomationJobs().filter(isJobScheduled);
+    if (scheduled.length === 0) {
+      stopAutomationScheduler();
+      return;
+    }
     const now = Date.now();
-    for (const job of listAutomationJobs()) {
-      if (!job.enabled || !job.intervalMinutes || job.intervalMinutes <= 0) continue;
+    for (const job of scheduled) {
       const last = job.lastRunAt ? new Date(job.lastRunAt).getTime() : 0;
-      if (now - last >= job.intervalMinutes * 60_000) {
+      if (now - last >= (job.intervalMinutes as number) * 60_000) {
         runAutomationJob(job.id).catch(() => {});
       }
     }
   }, 60_000);
   schedulerTimer.unref?.();
+}
+
+export function startAutomationScheduler(): void {
+  syncAutomationScheduler();
 }
 
 export function stopAutomationScheduler(): void {

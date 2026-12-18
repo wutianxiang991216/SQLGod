@@ -1,9 +1,15 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 
-export const ToastOverlay: React.FC = () => {
-  const { toasts, dismissToast } = useAppStore();
+export const ToastOverlay: React.FC = React.memo(() => {
+  const { toasts, dismissToast } = useAppStore(
+    useShallow((s) => ({
+      toasts: s.toasts,
+      dismissToast: s.dismissToast,
+    }))
+  );
   if (toasts.length === 0) return null;
 
   return (
@@ -11,7 +17,7 @@ export const ToastOverlay: React.FC = () => {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="nv-glass flex items-start gap-2.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
+          className="nv-glass nv-popover-in flex items-start gap-2.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
           style={{ color: 'var(--nv-text)' }}
         >
           <span
@@ -57,4 +63,4 @@ export const ToastOverlay: React.FC = () => {
       ))}
     </div>
   );
-};
+});

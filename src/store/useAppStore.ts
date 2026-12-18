@@ -13,8 +13,19 @@ import type {
   UpdateCheckResult,
   UpdaterCapability,
 } from '../../shared/update';
+import type {
+  CloudSyncConfig,
+  CloudSyncDirection,
+  CloudSyncRunResult,
+  CloudSyncScopeKey,
+  CloudSyncState,
+  CloudSyncStatusResponse,
+  CloudSyncTestResult,
+  SanitizedCloudSyncConfig,
+} from '../../shared/cloudSync';
 import type { UserPreferences } from '../../shared/preferences';
 import { apiFetch } from '../utils/api';
+import { confirmDialog } from '../utils/dialog';
 import {
   DEFAULT_FONT_SETTINGS,
   applyFontSettings,
@@ -99,6 +110,7 @@ export type ActiveModal =
   | { type: 'code_gen'; connectionId: string; database: string; tableName: string; schema?: string }
   | { type: 'preferences' }
   | { type: 'update' }
+  | { type: 'cloud_sync' }
   | { type: 'quick_search' };
 
 export interface ToastItem {
@@ -124,6 +136,12 @@ interface AppState {
   skippedUpdateVersion: string | null;
   nativeUpdaterCapability: UpdaterCapability;
   nativeUpdateStatus: NativeUpdateStatus;
+  cloudSyncConfig: SanitizedCloudSyncConfig | null;
+  cloudSyncState: CloudSyncState | null;
+  cloudSyncConfigured: boolean;
+  cloudSyncing: boolean;
+  cloudSyncError: string | null;
+  cloudSyncBackupCount: number;
 
   connections: ConnectionConfig[];
   folders: string[];
@@ -137,6 +155,7 @@ interface AppState {
 
   selection: TreeSelection | null;
   tabs: WorkspaceTab[];
+  recentClosedTabs: WorkspaceTab[];
   activeTabId: string;
   modal: ActiveModal;
   toasts: ToastItem[];
@@ -156,7 +175,7 @@ interface AppState {
   resetZoom: () => void;
   updateFontSettings: (patch: Partial<FontSettings>) => void;
   resetFontSettings: () => void;
-  loadPreferences: () => Promise<void>;
+  loadPreferences: (opts?: { force?: boolean }) => Promise<void>;
   loadAppInfo: () => Promise<void>;
   checkForUpdates: (opts?: {
     manual?: boolean;
@@ -169,6 +188,15 @@ interface AppState {
   startNativeUpdateDownload: () => Promise<void>;
   cancelNativeUpdateDownload: () => Promise<void>;
   installNativeUpdate: () => Promise<void>;
+  loadCloudSyncStatus: () => Promise<CloudSyncStatusResponse | null>;
+  saveCloudSyncConfig: (patch: Partial<CloudSyncConfig>) => Promise<CloudSyncStatusResponse>;
+  testCloudSyncConfig: (draft?: Partial<CloudSyncConfig>) => Promise<CloudSyncTestResult>;
+  runCloudSync: (opts?: {
+    direction?: CloudSyncDirection;
+    manual?: boolean;
+  }) => Promise<CloudSyncRunResult | null>;
+  restoreCloudSyncBackup: (fileName: string) => Promise<void>;
+  resetCloudSyncConfig: () => Promise<void>;
   setModal: (m: ActiveModal) => void;
   setSelection: (sel: TreeSelection | null) => void;
   setStatusMessage: (msg: string) => void;
@@ -253,6 +281,8 @@ interface AppState {
 
   setActiveTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
+  requestCloseTab: (tabId: string) => Promise<void>;
+  reopenClosedTab: () => void;
   closeOtherTabs: (tabId: string) => void;
   closeAllClosableTabs: () => void;
   setTabDirty: (tabId: string, dirty: boolean) => void;
@@ -316,6 +346,15 @@ function flushDebouncedPreferencesPatch(): void {
   const payload = debouncedPrefPatch;
   debouncedPrefPatch = {};
   sendPreferencesPatch(payload);
+}
+
+function clearPendingPreferencesDirty(): void {
+  if (debouncedPrefTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(debouncedPrefTimer);
+    debouncedPrefTimer = null;
+  }
+  debouncedPrefPatch = {};
+  dirtyPrefKeys.clear();
 }
 
 function ensureBeforeUnloadFlush(): void {
@@ -446,6 +485,12 @@ export const useAppStore = create<AppState>((set, get) => {
     skippedUpdateVersion: initialSkippedUpdateVersion,
     nativeUpdaterCapability: { supported: false, reason: 'web' },
     nativeUpdateStatus: { phase: 'idle' },
+    cloudSyncConfig: null,
+    cloudSyncState: null,
+    cloudSyncConfigured: false,
+    cloudSyncing: false,
+    cloudSyncError: null,
+    cloudSyncBackupCount: 0,
 
     connections: [],
     folders: [],
@@ -466,6 +511,7 @@ export const useAppStore = create<AppState>((set, get) => {
         pinned: true,
       },
     ],
+    recentClosedTabs: [],
     activeTabId: 'objects',
     modal: null,
     toasts: [],
@@ -551,7 +597,7 @@ export const useAppStore = create<AppState>((set, get) => {
 
     notify: (type, title, message) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      set((s) => ({ toasts: [...s.toasts.slice(-4), { id, type, title, message }] }));
+      set((s) => ({ toasts: [...s.toasts, { id, type, title, message }].slice(-5) }));
       setTimeout(() => {
         get().dismissToast(id);
       }, 4500);
@@ -1244,20 +1290,80 @@ export const useAppStore = create<AppState>((set, get) => {
         if (s.activeTabId === tabId) {
           nextActive = nextTabs[Math.min(idx, nextTabs.length - 1)]?.id || 'objects';
         }
-        return { tabs: nextTabs, activeTabId: nextActive };
+        const nextRecent = [
+          { ...target, dirty: false },
+          ...s.recentClosedTabs.filter((t) => t.id !== target.id),
+        ].slice(0, 10);
+        return {
+          tabs: nextTabs,
+          activeTabId: nextActive,
+          recentClosedTabs: nextRecent,
+        };
+      }),
+
+    requestCloseTab: async (tabId) => {
+      const target = get().tabs.find((t) => t.id === tabId);
+      if (!target || target.pinned) return;
+      if (target.dirty) {
+        const confirmed = await confirmDialog({
+          title: '关闭未保存的标签页？',
+          message: `标签页「${target.title}」有未保存的更改，关闭后将丢失这些更改。`,
+          confirmLabel: '不保存并关闭',
+          cancelLabel: '取消',
+          destructive: true,
+        });
+        if (!confirmed) return;
+      }
+      get().closeTab(tabId);
+    },
+
+    reopenClosedTab: () =>
+      set((s) => {
+        if (s.recentClosedTabs.length === 0) return s;
+        const [latest, ...rest] = s.recentClosedTabs;
+        const existing = s.tabs.find((t) => t.id === latest.id);
+        if (existing) {
+          return {
+            activeTabId: existing.id,
+            recentClosedTabs: rest,
+          };
+        }
+        return {
+          tabs: [...s.tabs, latest],
+          activeTabId: latest.id,
+          recentClosedTabs: rest,
+        };
       }),
 
     closeOtherTabs: (tabId) =>
-      set((s) => ({
-        tabs: s.tabs.filter((t) => t.pinned || t.id === tabId),
-        activeTabId: tabId,
-      })),
+      set((s) => {
+        const closed = s.tabs.filter((t) => !t.pinned && t.id !== tabId);
+        const closedIds = new Set(closed.map((t) => t.id));
+        const nextRecent = [
+          ...closed.reverse().map((t) => ({ ...t, dirty: false })),
+          ...s.recentClosedTabs.filter((t) => !closedIds.has(t.id)),
+        ].slice(0, 10);
+        return {
+          tabs: s.tabs.filter((t) => t.pinned || t.id === tabId),
+          activeTabId: tabId,
+          recentClosedTabs: nextRecent,
+        };
+      }),
 
     closeAllClosableTabs: () =>
-      set((s) => ({
-        tabs: s.tabs.filter((t) => t.pinned),
-        activeTabId: 'objects',
-      })),
+      set((s) => {
+        const closed = s.tabs.filter((t) => !t.pinned);
+        const closedIds = new Set(closed.map((t) => t.id));
+        const nextRecent = [
+          ...closed.reverse().map((t) => ({ ...t, dirty: false })),
+          ...s.recentClosedTabs.filter((t) => !closedIds.has(t.id)),
+        ].slice(0, 10);
+        return {
+          tabs: s.tabs.filter((t) => t.pinned),
+          activeTabId: 'objects',
+          recentClosedTabs: nextRecent,
+        };
+      }),
 
     setTabDirty: (tabId, dirty) =>
       set((s) => ({
@@ -1271,8 +1377,11 @@ export const useAppStore = create<AppState>((set, get) => {
         ),
       })),
 
-    loadPreferences: async () => {
+    loadPreferences: async (opts) => {
       try {
+        if (opts?.force) {
+          clearPendingPreferencesDirty();
+        }
         const res = await apiFetch<{ preferences?: UserPreferences }>('/api/system/preferences');
         const prefs = res?.preferences;
         if (!prefs || typeof prefs !== 'object') return;
@@ -1494,6 +1603,130 @@ export const useAppStore = create<AppState>((set, get) => {
 
     installNativeUpdate: async () => {
       await window.electronAPI?.updater?.install();
+    },
+
+    loadCloudSyncStatus: async () => {
+      try {
+        const status = await apiFetch<CloudSyncStatusResponse>('/api/cloud-sync/status');
+        set({
+          cloudSyncConfig: status.config,
+          cloudSyncState: status.state,
+          cloudSyncConfigured: status.configured,
+          cloudSyncBackupCount: status.backupCount,
+          cloudSyncError: status.state.lastError,
+        });
+        return status;
+      } catch {
+        return null;
+      }
+    },
+
+    saveCloudSyncConfig: async (patch) => {
+      const status = await apiFetch<CloudSyncStatusResponse>('/api/cloud-sync/config', {
+        method: 'PUT',
+        body: JSON.stringify(patch),
+      });
+      set({
+        cloudSyncConfig: status.config,
+        cloudSyncState: status.state,
+        cloudSyncConfigured: status.configured,
+        cloudSyncBackupCount: status.backupCount,
+        cloudSyncError: status.state.lastError,
+      });
+      return status;
+    },
+
+    testCloudSyncConfig: async (draft) => {
+      return apiFetch<CloudSyncTestResult>('/api/cloud-sync/test', {
+        method: 'POST',
+        body: JSON.stringify(draft || {}),
+      });
+    },
+
+    runCloudSync: async (opts) => {
+      const direction: CloudSyncDirection = opts?.direction || 'sync';
+      const manual = Boolean(opts?.manual);
+      if (get().cloudSyncing) return null;
+
+      set({ cloudSyncing: true, cloudSyncError: null });
+      try {
+        const data = await apiFetch<{
+          result: CloudSyncRunResult;
+          state: CloudSyncState;
+          backupCount: number;
+        }>('/api/cloud-sync/run', {
+          method: 'POST',
+          body: JSON.stringify({ direction }),
+        });
+
+        set({
+          cloudSyncState: data.state,
+          cloudSyncing: false,
+          cloudSyncBackupCount: data.backupCount,
+          cloudSyncError: null,
+        });
+
+        if (data.result.localChanged) {
+          await get().loadConnections();
+          if (data.result.changedScopes.includes('preferences')) {
+            await get().loadPreferences({ force: true });
+          }
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('sqlgod:cloud-synced', { detail: data.result })
+            );
+          }
+        }
+
+        if (manual) {
+          get().notify('success', '云同步完成', data.result.message);
+        } else if (data.result.localChanged) {
+          get().notify('info', '云配置已自动同步到本机', data.result.message);
+        }
+
+        return data.result;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        set({ cloudSyncing: false, cloudSyncError: msg });
+        await get().loadCloudSyncStatus();
+        get().notify('error', manual ? '云同步失败' : '自动云同步失败', msg);
+        return null;
+      }
+    },
+
+    restoreCloudSyncBackup: async (fileName) => {
+      const res = await apiFetch<{ restoredScopes: CloudSyncScopeKey[] }>(
+        '/api/cloud-sync/backups/restore',
+        {
+          method: 'POST',
+          body: JSON.stringify({ fileName }),
+        }
+      );
+      await get().loadConnections();
+      if (res.restoredScopes.includes('preferences')) {
+        await get().loadPreferences({ force: true });
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('sqlgod:cloud-synced', { detail: res })
+        );
+      }
+      await get().loadCloudSyncStatus();
+      get().notify('success', '已从恢复点还原', `已恢复 ${res.restoredScopes.length} 项本地配置`);
+    },
+
+    resetCloudSyncConfig: async () => {
+      const status = await apiFetch<CloudSyncStatusResponse>('/api/cloud-sync/config', {
+        method: 'DELETE',
+      });
+      set({
+        cloudSyncConfig: status.config,
+        cloudSyncState: status.state,
+        cloudSyncConfigured: status.configured,
+        cloudSyncBackupCount: status.backupCount,
+        cloudSyncError: null,
+      });
+      get().notify('info', '已断开云同步', '已清除本机云连接参数（本地数据库配置与历史备份未受影响）');
     },
   };
 });

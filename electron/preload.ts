@@ -4,6 +4,7 @@ export interface FileDialogOptions {
   title?: string;
   filters?: { name: string; extensions: string[] }[];
   defaultPath?: string;
+  includeContent?: boolean;
 }
 
 contextBridge.exposeInMainWorld('electronAPI', {
@@ -17,6 +18,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.invoke('dialog:openFile', opts),
   saveFileDialog: (opts?: FileDialogOptions & { contentBase64?: string }) =>
     ipcRenderer.invoke('dialog:saveFile', opts),
+  openDirectoryDialog: (opts?: { title?: string; defaultPath?: string }) =>
+    ipcRenderer.invoke('dialog:openDirectory', opts),
   setZoomFactor: (factor: number) =>
     webFrame.setZoomFactor(Math.max(0.75, Math.min(1.5, factor))),
   getZoomFactor: () => webFrame.getZoomFactor(),

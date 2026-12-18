@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Play, Send } from 'lucide-react';
+import { ArrowRight, DatabaseZap, Play } from 'lucide-react';
 import type { DataTransferResponse } from '../../../shared/types';
 import { useAppStore, type WorkspaceTab } from '../../store/useAppStore';
 import { apiFetch } from '../../utils/api';
@@ -246,7 +246,7 @@ export const DataTransferView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
           }}
         >
           <div className="font-semibold flex items-center gap-1.5">
-            <Send size={13} /> 传输选项
+            <DatabaseZap size={13} /> 传输选项
           </div>
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={createTable} onChange={(e) => setCreateTable(e.target.checked)} />

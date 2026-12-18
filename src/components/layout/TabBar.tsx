@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
-  Archive,
   ArrowLeftRight,
   BarChart3,
   Check,
@@ -9,20 +8,22 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  GitCompare,
+  DatabaseBackup,
+  DatabaseZap,
+  GitCompareArrows,
   KeyRound,
   Layers,
   Network,
   Search,
-  Send,
+  SlidersHorizontal,
   Sparkles,
+  SquareTerminal,
   Table2,
-  Terminal,
   Users,
   Workflow,
-  Wrench,
   X,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import {
   getConnectionColorStyles,
   resolveConnectionBadgeLabel,
@@ -38,13 +39,13 @@ function getTabIcon(tab: WorkspaceTab) {
     case 'table_data':
       return <Table2 {...iconProps} />;
     case 'query':
-      return <Terminal {...iconProps} />;
+      return <SquareTerminal {...iconProps} />;
     case 'table_design':
-      return <Wrench {...iconProps} />;
+      return <SlidersHorizontal {...iconProps} />;
     case 'data_sync':
       return <ArrowLeftRight {...iconProps} />;
     case 'structure_sync':
-      return <GitCompare {...iconProps} />;
+      return <GitCompareArrows {...iconProps} />;
     case 'redis':
       return <KeyRound {...iconProps} />;
     case 'es_console':
@@ -54,7 +55,7 @@ function getTabIcon(tab: WorkspaceTab) {
     case 'query_builder':
       return <Workflow {...iconProps} />;
     case 'data_transfer':
-      return <Send {...iconProps} />;
+      return <DatabaseZap {...iconProps} />;
     case 'data_gen':
       return <Sparkles {...iconProps} />;
     case 'charts':
@@ -62,7 +63,7 @@ function getTabIcon(tab: WorkspaceTab) {
     case 'monitor':
       return <Activity {...iconProps} />;
     case 'backup':
-      return <Archive {...iconProps} />;
+      return <DatabaseBackup {...iconProps} />;
     case 'automation':
       return <Clock {...iconProps} />;
     case 'users':
@@ -70,23 +71,30 @@ function getTabIcon(tab: WorkspaceTab) {
   }
 }
 
-export const TabBar: React.FC = () => {
+export const TabBar: React.FC = React.memo(() => {
   const {
     theme,
     connections,
     tabs,
     activeTabId,
     setActiveTab,
-    closeTab,
+    requestCloseTab,
     closeOtherTabs,
     closeAllClosableTabs,
-  } = useAppStore();
-
-  const resolveTabColor = (tab: WorkspaceTab) => {
-    if (tab.type === 'objects' || !tab.connectionId) return null;
-    const tabConn = connections.find((c) => c.id === tab.connectionId);
-    return getConnectionColorStyles(tabConn?.color, theme);
-  };
+    openQueryTab,
+  } = useAppStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      connections: s.connections,
+      tabs: s.tabs,
+      activeTabId: s.activeTabId,
+      setActiveTab: s.setActiveTab,
+      requestCloseTab: s.requestCloseTab,
+      closeOtherTabs: s.closeOtherTabs,
+      closeAllClosableTabs: s.closeAllClosableTabs,
+      openQueryTab: s.openQueryTab,
+    }))
+  );
 
   const [menu, setMenu] = useState<{ x: number; y: number; tabId: string } | null>(null);
   const [allTabsOpen, setAllTabsOpen] = useState(false);
@@ -139,8 +147,18 @@ export const TabBar: React.FC = () => {
         setTabSearch('');
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setAllTabsOpen(false);
+        setTabSearch('');
+      }
+    };
     window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [allTabsOpen]);
 
   const scrollByAmount = (delta: number) => {
@@ -182,7 +200,13 @@ export const TabBar: React.FC = () => {
       {/* macOS Safari / Xcode floating pill tab strip */}
       <div
         ref={scrollRef}
+        role="tablist"
         onScroll={updateScrollButtons}
+        onDoubleClick={(e) => {
+          if (e.target === e.currentTarget) {
+            openQueryTab();
+          }
+        }}
         onWheel={(e) => {
           if (scrollRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
             scrollRef.current.scrollLeft += e.deltaY;
@@ -206,11 +230,15 @@ export const TabBar: React.FC = () => {
               ref={(node) => {
                 tabRefs.current[tab.id] = node;
               }}
+              role="tab"
+              aria-selected={isActive}
               data-testid={`tab-${tab.type}`}
               title={tab.title}
               onClick={() => setActiveTab(tab.id)}
               onAuxClick={(e) => {
-                if (e.button === 1 && !tab.pinned) closeTab(tab.id);
+                if (e.button === 1 && !tab.pinned) {
+                  void requestCloseTab(tab.id);
+                }
               }}
               onContextMenu={(e) => {
                 e.preventDefault();
@@ -273,7 +301,7 @@ export const TabBar: React.FC = () => {
                   title="关闭标签页"
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeTab(tab.id);
+                    void requestCloseTab(tab.id);
                   }}
                   className={`ml-0.5 p-0.5 rounded-full hover:bg-[var(--nv-bg-toolbar-hover)] cursor-pointer transition-opacity shrink-0 ${
                     isActive ? 'opacity-70 hover:opacity-100' : 'opacity-0 group-hover:opacity-80 hover:!opacity-100'
@@ -332,7 +360,7 @@ export const TabBar: React.FC = () => {
           <div
             data-testid="tabbar-all-tabs-menu"
             style={{ color: 'var(--nv-text)' }}
-            className="nv-menu-glass absolute right-1.5 top-full mt-1.5 w-64 max-h-80 rounded-[10px] flex flex-col overflow-hidden z-50"
+            className="nv-menu-glass nv-popover-in absolute right-1.5 top-full mt-1.5 w-64 max-h-80 rounded-[10px] flex flex-col overflow-hidden z-50"
           >
             {tabs.length > 5 && (
               <div className="p-2 border-b" style={{ borderColor: 'var(--nv-border-light)' }}>
@@ -416,7 +444,7 @@ export const TabBar: React.FC = () => {
                           title="关闭"
                           onClick={(e) => {
                             e.stopPropagation();
-                            closeTab(t.id);
+                            void requestCloseTab(t.id);
                           }}
                           className="p-0.5 rounded-full opacity-55 hover:opacity-100 hover:bg-red-500/15 hover:text-red-500 cursor-pointer"
                         >
@@ -475,7 +503,9 @@ export const TabBar: React.FC = () => {
               id: 'close',
               label: '关闭',
               disabled: tabs.find((t) => t.id === menu.tabId)?.pinned,
-              onClick: () => closeTab(menu.tabId),
+              onClick: () => {
+                void requestCloseTab(menu.tabId);
+              },
             },
             {
               id: 'close-others',
@@ -492,4 +522,4 @@ export const TabBar: React.FC = () => {
       )}
     </div>
   );
-};
+});

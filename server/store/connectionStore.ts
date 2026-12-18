@@ -657,3 +657,41 @@ export function deleteSqlSnippet(id: string): boolean {
   writeJsonFile(getSnippetsFile(), next);
   return true;
 }
+
+export function listRawConnectionFolders(): string[] {
+  return readJsonFile<string[]>(getFoldersFile(), []);
+}
+
+export function replaceConnectionFolders(folders: string[]): void {
+  const normalized = Array.from(
+    new Set(
+      folders
+        .map((f) => normalizeFolderPath(f))
+        .filter((f) => f.length > 0)
+    )
+  ).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  writeJsonFile(getFoldersFile(), normalized);
+}
+
+export function replaceSavedQueries(items: SavedQuery[]): void {
+  writeJsonFile(getSavedQueriesFile(), items);
+}
+
+export function replaceQueryHistory(items: QueryHistoryItem[]): void {
+  writeJsonFile(getHistoryFile(), items.slice(0, 250));
+}
+
+export function replaceFilterPresets(items: FilterPreset[]): void {
+  writeJsonFile(getFilterPresetsFile(), items);
+}
+
+export function listCustomSqlSnippets(): SqlSnippetItem[] {
+  return readJsonFile<SqlSnippetItem[]>(getSnippetsFile(), []).filter((s) => !s.builtin);
+}
+
+export function replaceCustomSqlSnippets(items: SqlSnippetItem[]): void {
+  writeJsonFile(
+    getSnippetsFile(),
+    items.filter((s) => s.builtin !== true).map((s) => ({ ...s, builtin: false }))
+  );
+}

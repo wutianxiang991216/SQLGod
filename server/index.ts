@@ -6,6 +6,7 @@ import path from 'path';
 import { startAutomationScheduler, stopAutomationScheduler } from './core/automationManager';
 import { ensureDemoDatabasesSeeded } from './core/demoSeeder';
 import { connectionManager } from './drivers/connectionManager';
+import { cloudSyncRouter } from './routes/cloudSync';
 import { connectionsRouter } from './routes/connections';
 import { dataRouter } from './routes/data';
 import { elasticsearchRouter } from './routes/elasticsearch';
@@ -37,6 +38,7 @@ export function createApp(staticDistDir?: string) {
   app.use('/api/es', elasticsearchRouter);
   app.use('/api/premium', premiumRouter);
   app.use('/api/system', systemRouter);
+  app.use('/api/cloud-sync', cloudSyncRouter);
 
   if (staticDistDir && fs.existsSync(staticDistDir)) {
     app.use(express.static(staticDistDir));

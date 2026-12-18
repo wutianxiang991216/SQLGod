@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Minus, Moon, Plus, RotateCcw, Settings, Sun, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
+import { hasOpenDialog } from '../../utils/dialog';
 import {
   MONO_FONT_PRESETS,
   UI_FONT_PRESETS,
@@ -170,11 +172,26 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
     fontSettings,
     updateFontSettings,
     resetFontSettings,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      setTheme: s.setTheme,
+      uiZoom: s.uiZoom,
+      zoomIn: s.zoomIn,
+      zoomOut: s.zoomOut,
+      resetZoom: s.resetZoom,
+      fontSettings: s.fontSettings,
+      updateFontSettings: s.updateFontSettings,
+      resetFontSettings: s.resetFontSettings,
+    }))
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (e.defaultPrevented || hasOpenDialog()) {
+          return;
+        }
         e.preventDefault();
         onClose();
       }
@@ -185,14 +202,14 @@ export const PreferencesModal: React.FC<{ onClose: () => void }> = ({ onClose })
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         data-testid="preferences-modal"
-        className="nv-glass max-w-[660px] w-[92vw] max-h-[86vh] flex flex-col overflow-hidden rounded-[12px]"
+        className="nv-glass nv-sheet-in max-w-[660px] w-[92vw] max-h-[86vh] flex flex-col overflow-hidden rounded-[12px]"
         style={{ color: 'var(--nv-text)' }}
       >
         {/* Header */}

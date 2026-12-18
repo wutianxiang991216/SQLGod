@@ -1,16 +1,38 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { AlertDialog } from './components/common/AlertDialog';
 import { ToastOverlay } from './components/common/ToastOverlay';
 import { InfoPane } from './components/layout/InfoPane';
 import { SidebarTree } from './components/layout/SidebarTree';
 import { StatusBar } from './components/layout/StatusBar';
 import { TabBar } from './components/layout/TabBar';
 import { TopChrome } from './components/layout/TopChrome';
-import { ConnectionModal } from './components/modals/ConnectionModal';
-import { NewDatabaseModal, QuickSearchModal } from './components/modals/QuickSearchModal';
 import { ObjectsView } from './components/workspace/ObjectsView';
-import { TableDataView } from './components/workspace/TableDataView';
 import { useAppStore } from './store/useAppStore';
+import { hasOpenDialog } from './utils/dialog';
+import { isMacPlatform } from './utils/platform';
 import { computeResponsivePanelWidths, getCssZoomFactor } from './utils/zoom';
+
+const ConnectionModal = lazy(() =>
+  import('./components/modals/ConnectionModal').then((m) => ({
+    default: m.ConnectionModal,
+  }))
+);
+const NewDatabaseModal = lazy(() =>
+  import('./components/modals/QuickSearchModal').then((m) => ({
+    default: m.NewDatabaseModal,
+  }))
+);
+const QuickSearchModal = lazy(() =>
+  import('./components/modals/QuickSearchModal').then((m) => ({
+    default: m.QuickSearchModal,
+  }))
+);
+const TableDataView = lazy(() =>
+  import('./components/workspace/TableDataView').then((m) => ({
+    default: m.TableDataView,
+  }))
+);
 
 const ImportWizardModal = lazy(() =>
   import('./components/modals/ImportWizardModal').then((m) => ({
@@ -45,6 +67,11 @@ const PreferencesModal = lazy(() =>
 const UpdateModal = lazy(() =>
   import('./components/modals/UpdateModal').then((m) => ({
     default: m.UpdateModal,
+  }))
+);
+const CloudSyncModal = lazy(() =>
+  import('./components/modals/CloudSyncModal').then((m) => ({
+    default: m.CloudSyncModal,
   }))
 );
 
@@ -141,10 +168,7 @@ export const App: React.FC = () => {
     modal,
     setModal,
     showSidebar,
-    setShowSidebar,
-    toggleSidebar,
     showInfoPane,
-    setShowInfoPane,
     sidebarWidth,
     setSidebarWidth,
     infoPaneWidth,
@@ -152,10 +176,30 @@ export const App: React.FC = () => {
     uiZoom,
     zoomIn,
     zoomOut,
-    resetZoom,
-    openQueryTab,
-    closeTab,
-  } = useAppStore();
+    cloudSyncEnabled,
+    cloudSyncConfigured,
+    cloudSyncIntervalMinutes,
+  } = useAppStore(
+    useShallow((s) => ({
+      loadConnections: s.loadConnections,
+      tabs: s.tabs,
+      activeTabId: s.activeTabId,
+      modal: s.modal,
+      setModal: s.setModal,
+      showSidebar: s.showSidebar,
+      showInfoPane: s.showInfoPane,
+      sidebarWidth: s.sidebarWidth,
+      setSidebarWidth: s.setSidebarWidth,
+      infoPaneWidth: s.infoPaneWidth,
+      setInfoPaneWidth: s.setInfoPaneWidth,
+      uiZoom: s.uiZoom,
+      zoomIn: s.zoomIn,
+      zoomOut: s.zoomOut,
+      cloudSyncEnabled: Boolean(s.cloudSyncConfig?.enabled),
+      cloudSyncConfigured: s.cloudSyncConfigured,
+      cloudSyncIntervalMinutes: s.cloudSyncConfig?.autoSyncIntervalMinutes ?? 0,
+    }))
+  );
 
   const [resizingPane, setResizingPane] = useState<'sidebar' | 'infopane' | null>(null);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
@@ -167,6 +211,18 @@ export const App: React.FC = () => {
   const prevShowInfoRef = useRef(showInfoPane);
   const prevShowSidebarRef = useRef(showSidebar);
   const lastWheelZoomAtRef = useRef(0);
+  const resizeRafRef = useRef<number | null>(null);
+  const resizeCleanupRef = useRef<((unmount?: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('nv-lite-effects', !isMacPlatform());
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      resizeCleanupRef.current?.(true);
+    };
+  }, []);
 
   useEffect(() => {
     loadConnections().catch(() => {});
@@ -175,6 +231,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     let startupTimer: number | null = null;
+    let cloudStartupTimer: number | null = null;
 
     void useAppStore.getState().loadAppInfo();
     void useAppStore
@@ -187,6 +244,24 @@ export const App: React.FC = () => {
             void useAppStore.getState().checkForUpdates({ manual: false });
           }
         }, 3000);
+      });
+
+    void useAppStore
+      .getState()
+      .loadCloudSyncStatus()
+      .then((status) => {
+        if (
+          !cancelled &&
+          status?.configured &&
+          status.config.enabled &&
+          status.config.autoSyncOnStartup
+        ) {
+          cloudStartupTimer = window.setTimeout(() => {
+            if (!cancelled) {
+              void useAppStore.getState().runCloudSync({ direction: 'sync', manual: false });
+            }
+          }, 2000);
+        }
       });
 
     const periodicTimer = window.setInterval(() => {
@@ -202,11 +277,22 @@ export const App: React.FC = () => {
     return () => {
       cancelled = true;
       if (startupTimer !== null) window.clearTimeout(startupTimer);
+      if (cloudStartupTimer !== null) window.clearTimeout(cloudStartupTimer);
       window.clearInterval(periodicTimer);
       offMenuCheck?.();
       offUpdater();
     };
   }, []);
+
+  useEffect(() => {
+    if (!cloudSyncEnabled || !cloudSyncConfigured || cloudSyncIntervalMinutes <= 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void useAppStore.getState().runCloudSync({ direction: 'sync', manual: false });
+    }, cloudSyncIntervalMinutes * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [cloudSyncEnabled, cloudSyncConfigured, cloudSyncIntervalMinutes]);
 
   useEffect(() => {
     const updateViewport = () => {
@@ -265,41 +351,91 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (e.isComposing || hasOpenDialog()) return;
+
+      const state = useAppStore.getState();
+      if (e.key === 'Escape') {
+        if (
+          !e.defaultPrevented &&
+          !hasOpenDialog() &&
+          state.modal !== null &&
+          !document.querySelector('[data-modal-busy="true"]')
+        ) {
+          e.preventDefault();
+          state.setModal(null);
+        }
+        return;
+      }
+
+      const isMod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (isMod && !e.shiftKey && !e.altKey && key === 'k') {
         e.preventDefault();
-        setModal({ type: 'quick_search' });
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        state.setModal(state.modal?.type === 'quick_search' ? null : { type: 'quick_search' });
+      } else if (isMod && !e.shiftKey && !e.altKey && key === 'n') {
         e.preventDefault();
-        setModal({ type: 'connection' });
-      } else if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'q') {
+        state.setModal({ type: 'connection' });
+      } else if (e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && key === 'q') {
         e.preventDefault();
-        openQueryTab();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'w') {
+        state.openQueryTab();
+      } else if (isMod && e.shiftKey && !e.altKey && key === 't') {
         e.preventDefault();
-        closeTab(activeTabId);
-      } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+        state.reopenClosedTab();
+      } else if (isMod && !e.shiftKey && !e.altKey && key === 'w') {
         e.preventDefault();
-        toggleSidebar();
+        void state.requestCloseTab(state.activeTabId);
       } else if (
-        (e.ctrlKey || e.metaKey) &&
-        (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd')
+        isMod &&
+        (e.shiftKey || e.altKey) &&
+        !(e.shiftKey && e.altKey) &&
+        (key === 'b' || e.code === 'KeyB')
       ) {
         e.preventDefault();
-        zoomIn();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === '-' || e.code === 'NumpadSubtract')) {
+        state.toggleInfoPane();
+      } else if (isMod && !e.shiftKey && !e.altKey && (key === 'b' || e.code === 'KeyB')) {
         e.preventDefault();
-        zoomOut();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.code === 'Numpad0')) {
+        state.toggleSidebar();
+      } else if (
+        e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        e.key === 'Tab' &&
+        state.modal === null
+      ) {
         e.preventDefault();
-        resetZoom();
-      } else if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        if (state.tabs.length > 1) {
+          const idx = state.tabs.findIndex((t) => t.id === state.activeTabId);
+          const baseIdx = idx >= 0 ? idx : 0;
+          const step = e.shiftKey ? -1 : 1;
+          const nextIdx = (baseIdx + step + state.tabs.length) % state.tabs.length;
+          state.setActiveTab(state.tabs[nextIdx].id);
+        }
+      } else if (isMod && !e.shiftKey && !e.altKey && /^[1-9]$/.test(e.key) && state.modal === null) {
         e.preventDefault();
-        setModal({ type: 'preferences' });
+        const num = Number(e.key);
+        const targetTab =
+          num === 9 ? state.tabs[state.tabs.length - 1] : state.tabs[num - 1];
+        if (targetTab) {
+          state.setActiveTab(targetTab.id);
+        }
+      } else if (isMod && (e.key === '=' || e.key === '+' || e.code === 'NumpadAdd')) {
+        e.preventDefault();
+        state.zoomIn();
+      } else if (isMod && (e.key === '-' || e.code === 'NumpadSubtract')) {
+        e.preventDefault();
+        state.zoomOut();
+      } else if (isMod && (e.key === '0' || e.code === 'Numpad0')) {
+        e.preventDefault();
+        state.resetZoom();
+      } else if (isMod && e.key === ',') {
+        e.preventDefault();
+        state.setModal({ type: 'preferences' });
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [setModal, openQueryTab, closeTab, activeTabId, toggleSidebar, zoomIn, zoomOut, resetZoom]);
+  }, []);
 
   useEffect(() => {
     const onCtrlWheel = (e: WheelEvent) => {
@@ -325,62 +461,89 @@ export const App: React.FC = () => {
     preferredInfoPaneWidth: infoPaneWidth,
   });
 
-  const startResizeSidebar = (e: React.MouseEvent) => {
+  const startPanelResize = (
+    pane: 'sidebar' | 'infopane',
+    e: React.MouseEvent,
+    computeWidth: (deltaX: number) => number,
+    applyWidth: (w: number) => void
+  ) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    resizeCleanupRef.current?.(true);
+
     const startX = e.clientX;
+    let dragging = false;
+    let latestClientX = startX;
+
+    const flushResize = () => {
+      resizeRafRef.current = null;
+      applyWidth(computeWidth(latestClientX - startX));
+    };
+
+    const onMove = (me: MouseEvent) => {
+      latestClientX = me.clientX;
+      if (!dragging) {
+        if (Math.abs(me.clientX - startX) <= 2) return;
+        dragging = true;
+        setResizingPane(pane);
+      }
+      if (resizeRafRef.current === null) {
+        resizeRafRef.current = window.requestAnimationFrame(flushResize);
+      }
+    };
+
+    const cleanup = (unmount?: boolean | MouseEvent) => {
+      const isUnmount = unmount === true;
+      if (resizeRafRef.current !== null) {
+        window.cancelAnimationFrame(resizeRafRef.current);
+        resizeRafRef.current = null;
+        if (!isUnmount && dragging) {
+          applyWidth(computeWidth(latestClientX - startX));
+        }
+      }
+      if (!isUnmount && dragging) {
+        setResizingPane(null);
+      }
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', cleanup);
+      if (resizeCleanupRef.current === cleanup) {
+        resizeCleanupRef.current = null;
+      }
+    };
+
+    resizeCleanupRef.current = cleanup;
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', cleanup);
+  };
+
+  const startResizeSidebar = (e: React.MouseEvent) => {
     const startW = effectiveSidebarWidth || sidebarWidth;
     const cssZoom = getCssZoomFactor(useAppStore.getState().uiZoom);
     const maxW = Math.min(
       460,
       Math.max(220, viewportWidth - (showInfoPane ? effectiveInfoPaneWidth : 0) - 380)
     );
-    let dragging = false;
-    const onMove = (me: MouseEvent) => {
-      if (!dragging) {
-        if (Math.abs(me.clientX - startX) <= 2) return;
-        dragging = true;
-        setResizingPane('sidebar');
-      }
-      const next = startW + (me.clientX - startX) / cssZoom;
-      setSidebarWidth(Math.max(176, Math.min(maxW, next)));
-    };
-    const onUp = () => {
-      if (dragging) setResizingPane(null);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    startPanelResize(
+      'sidebar',
+      e,
+      (deltaX) => Math.max(176, Math.min(maxW, startW + deltaX / cssZoom)),
+      setSidebarWidth
+    );
   };
 
   const startResizeInfoPane = (e: React.MouseEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const startX = e.clientX;
     const startW = effectiveInfoPaneWidth || infoPaneWidth;
     const cssZoom = getCssZoomFactor(useAppStore.getState().uiZoom);
     const maxW = Math.min(
       420,
       Math.max(200, viewportWidth - (showSidebar ? effectiveSidebarWidth : 0) - 380)
     );
-    let dragging = false;
-    const onMove = (me: MouseEvent) => {
-      if (!dragging) {
-        if (Math.abs(me.clientX - startX) <= 2) return;
-        dragging = true;
-        setResizingPane('infopane');
-      }
-      const next = startW - (me.clientX - startX) / cssZoom;
-      setInfoPaneWidth(Math.max(176, Math.min(maxW, next)));
-    };
-    const onUp = () => {
-      if (dragging) setResizingPane(null);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-    };
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    startPanelResize(
+      'infopane',
+      e,
+      (deltaX) => Math.max(176, Math.min(maxW, startW - deltaX / cssZoom)),
+      setInfoPaneWidth
+    );
   };
 
   const activeTab = tabs.find((t) => t.id === activeTabId) || tabs[0];
@@ -411,10 +574,10 @@ export const App: React.FC = () => {
 
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {activeTab?.type === 'objects' && <ObjectsView />}
-            {activeTab?.type === 'table_data' && (
-              <TableDataView key={activeTab.id} tab={activeTab} />
-            )}
             <Suspense fallback={<ModuleLoadingFallback />}>
+              {activeTab?.type === 'table_data' && (
+                <TableDataView key={activeTab.id} tab={activeTab} />
+              )}
               {activeTab?.type === 'query' && (
                 <QueryEditorView key={activeTab.id} tab={activeTab} />
               )}
@@ -479,17 +642,18 @@ export const App: React.FC = () => {
       </div>
 
       <StatusBar />
+      <AlertDialog />
       <ToastOverlay />
 
-      {modal?.type === 'connection' && (
-        <ConnectionModal
-          editConn={modal.editConn}
-          defaultEngine={modal.defaultEngine}
-          initialTab={modal.initialTab}
-          onClose={() => setModal(null)}
-        />
-      )}
       <Suspense fallback={null}>
+        {modal?.type === 'connection' && (
+          <ConnectionModal
+            editConn={modal.editConn}
+            defaultEngine={modal.defaultEngine}
+            initialTab={modal.initialTab}
+            onClose={() => setModal(null)}
+          />
+        )}
         {modal?.type === 'import' && (
           <ImportWizardModal
             connectionId={modal.connectionId}
@@ -545,16 +709,19 @@ export const App: React.FC = () => {
         {modal?.type === 'update' && (
           <UpdateModal onClose={() => setModal(null)} />
         )}
+        {modal?.type === 'cloud_sync' && (
+          <CloudSyncModal onClose={() => setModal(null)} />
+        )}
+        {modal?.type === 'new_database' && (
+          <NewDatabaseModal
+            connectionId={modal.connectionId}
+            onClose={() => setModal(null)}
+          />
+        )}
+        {modal?.type === 'quick_search' && (
+          <QuickSearchModal onClose={() => setModal(null)} />
+        )}
       </Suspense>
-      {modal?.type === 'new_database' && (
-        <NewDatabaseModal
-          connectionId={modal.connectionId}
-          onClose={() => setModal(null)}
-        />
-      )}
-      {modal?.type === 'quick_search' && (
-        <QuickSearchModal onClose={() => setModal(null)} />
-      )}
     </div>
   );
 };

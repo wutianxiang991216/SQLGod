@@ -1,6 +1,6 @@
 import fs from 'fs';
 import net from 'net';
-import { Client } from 'ssh2';
+import type { Client as SshClient, ConnectConfig } from 'ssh2';
 import type { SshConfig } from '../../shared/types';
 
 export interface SshTunnelHandle {
@@ -14,8 +14,27 @@ export async function createSshTunnel(
   targetHost: string,
   targetPort: number
 ): Promise<SshTunnelHandle> {
+  const connectConfig: ConnectConfig = {
+    host: ssh.host,
+    port: ssh.port || 22,
+    username: ssh.username,
+    readyTimeout: 15000,
+  };
+
+  if (ssh.authMethod === 'key') {
+    if (!ssh.privateKeyPath || !fs.existsSync(ssh.privateKeyPath)) {
+      throw new Error(`SSH private key file not found: ${ssh.privateKeyPath || '(empty)'}`);
+    }
+    connectConfig.privateKey = fs.readFileSync(ssh.privateKeyPath);
+    if (ssh.passphrase) connectConfig.passphrase = ssh.passphrase;
+  } else {
+    connectConfig.password = ssh.password || '';
+  }
+
+  const { Client } = await import('ssh2');
+
   return new Promise((resolve, reject) => {
-    const conn = new Client();
+    const conn: SshClient = new Client();
     const sockets = new Set<net.Socket>();
     let server: net.Server | null = null;
     let settled = false;
@@ -89,24 +108,6 @@ export async function createSshTunnel(
       });
     });
 
-    const connectConfig: Record<string, unknown> = {
-      host: ssh.host,
-      port: ssh.port || 22,
-      username: ssh.username,
-      readyTimeout: 15000,
-    };
-
-    if (ssh.authMethod === 'key') {
-      if (!ssh.privateKeyPath || !fs.existsSync(ssh.privateKeyPath)) {
-        fail(new Error(`SSH private key file not found: ${ssh.privateKeyPath || '(empty)'}`));
-        return;
-      }
-      connectConfig.privateKey = fs.readFileSync(ssh.privateKeyPath);
-      if (ssh.passphrase) connectConfig.passphrase = ssh.passphrase;
-    } else {
-      connectConfig.password = ssh.password || '';
-    }
-
-    conn.connect(connectConfig as Parameters<Client['connect']>[0]);
+    conn.connect(connectConfig);
   });
 }

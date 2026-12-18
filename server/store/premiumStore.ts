@@ -265,3 +265,23 @@ export function appendAutomationLog(log: AutomationRunLog): void {
   if (list.length > 100) list.length = 100;
   writeJson('automation-logs.json', list);
 }
+
+export function listRawCharts(): ChartConfig[] {
+  return readJson<ChartConfig[]>('charts.json', []);
+}
+
+export function listRawAutomationJobs(): AutomationJob[] {
+  return readJson<AutomationJob[]>('automation-jobs.json', []);
+}
+
+export function replaceErModels(items: ErModelDocument[]): void {
+  writeJson('er-models.json', items);
+}
+
+export function replaceCharts(items: ChartConfig[]): void {
+  writeJson('charts.json', items);
+}
+
+export function replaceAutomationJobs(items: AutomationJob[]): void {
+  writeJson('automation-jobs.json', items);
+}

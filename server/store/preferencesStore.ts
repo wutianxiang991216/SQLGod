@@ -55,3 +55,24 @@ export function saveUserPreferencesPatch(rawPatch: unknown): UserPreferences {
 
   return merged;
 }
+
+export function replaceUserPreferences(raw: unknown): UserPreferences {
+  const next = sanitizePreferencesPatch(raw);
+  const file = getPreferencesFile();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const serialized = JSON.stringify(next, null, 2);
+  const tmpFile = `${file}.${process.pid}.${Date.now()}.tmp`;
+
+  try {
+    fs.writeFileSync(tmpFile, serialized, 'utf8');
+    fs.renameSync(tmpFile, file);
+  } catch {
+    try {
+      fs.writeFileSync(file, serialized, 'utf8');
+    } finally {
+      fs.rmSync(tmpFile, { force: true });
+    }
+  }
+
+  return next;
+}

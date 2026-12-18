@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, Download, Eye, X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch, saveTextFile } from '../../utils/api';
 
@@ -8,7 +9,7 @@ export const DataDictionaryModal: React.FC<{
   database: string;
   onClose: () => void;
 }> = ({ connectionId, database, onClose }) => {
-  const { notify } = useAppStore();
+  const { notify } = useAppStore(useShallow((s) => ({ notify: s.notify })));
   const [format, setFormat] = useState<'html' | 'markdown'>('html');
   const [includeIndexes, setIncludeIndexes] = useState(true);
   const [includeForeignKeys, setIncludeForeignKeys] = useState(true);
@@ -54,14 +55,20 @@ export const DataDictionaryModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+    <div
+      data-modal-busy={busy ? 'true' : undefined}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+    >
       <div
         data-testid="data-dictionary-modal"
         style={{
           background: 'var(--nv-bg-surface)',
           border: '1px solid var(--nv-border)',
         }}
-        className="w-full max-w-[740px] rounded shadow-2xl overflow-hidden flex flex-col max-h-[85vh] text-[12px]"
+        className="nv-sheet-in w-full max-w-[740px] rounded-[12px] shadow-2xl overflow-hidden flex flex-col max-h-[85vh] text-[12px]"
       >
         <div
           style={{

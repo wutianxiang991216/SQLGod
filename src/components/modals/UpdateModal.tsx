@@ -11,8 +11,10 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { formatBytes, openExternalUrl } from '../../utils/api';
+import { hasOpenDialog } from '../../utils/dialog';
 
 const FALLBACK_RELEASES_URL = 'https://github.com/wutianxiang991216/SQLGod/releases';
 
@@ -177,26 +179,49 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     startNativeUpdateDownload,
     cancelNativeUpdateDownload,
     installNativeUpdate,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      appVersion: s.appVersion,
+      updateInfo: s.updateInfo,
+      updateChecking: s.updateChecking,
+      updateError: s.updateError,
+      autoCheckUpdates: s.autoCheckUpdates,
+      nativeUpdaterCapability: s.nativeUpdaterCapability,
+      nativeUpdateStatus: s.nativeUpdateStatus,
+      checkForUpdates: s.checkForUpdates,
+      skipUpdateVersion: s.skipUpdateVersion,
+      setAutoCheckUpdates: s.setAutoCheckUpdates,
+      startNativeUpdateDownload: s.startNativeUpdateDownload,
+      cancelNativeUpdateDownload: s.cancelNativeUpdateDownload,
+      installNativeUpdate: s.installNativeUpdate,
+    }))
+  );
 
   const [showAllAssets, setShowAllAssets] = useState(false);
   const [showCurrentNotes, setShowCurrentNotes] = useState(false);
 
+  const currentVer = updateInfo?.currentVersion || appVersion || '1.4.0';
+  const nativePhase = nativeUpdateStatus.phase;
+  const isNativeActive =
+    nativePhase === 'checking' || nativePhase === 'downloading' || nativePhase === 'downloaded';
+  const isModalBusy =
+    updateChecking || nativePhase === 'checking' || nativePhase === 'downloading';
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (e.defaultPrevented || hasOpenDialog()) return;
+        if (isModalBusy) {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
-
-  const currentVer = updateInfo?.currentVersion || appVersion || '1.3.0';
-  const nativePhase = nativeUpdateStatus.phase;
-  const isNativeActive =
-    nativePhase === 'checking' || nativePhase === 'downloading' || nativePhase === 'downloaded';
+  }, [onClose, isModalBusy]);
   const nativeVer = nativeUpdateStatus.version || updateInfo?.latestVersion || '';
   const hasUpdate = Boolean(!updateChecking && !updateError && updateInfo?.hasUpdate);
   const isUpToDate = Boolean(!updateChecking && !updateError && updateInfo && !updateInfo.hasUpdate);
@@ -220,14 +245,15 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+      data-modal-busy={isModalBusy ? 'true' : undefined}
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && !isModalBusy) onClose();
       }}
     >
       <div
         data-testid="update-modal"
-        className="nv-glass max-w-[560px] w-[92vw] max-h-[82vh] flex flex-col overflow-hidden rounded-[12px]"
+        className="nv-glass nv-sheet-in max-w-[560px] w-[92vw] max-h-[82vh] flex flex-col overflow-hidden rounded-[12px]"
         style={{ color: 'var(--nv-text)' }}
       >
         {/* Header */}

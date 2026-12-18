@@ -52,7 +52,9 @@
   - **可视化查询构建器** & **BI 图表仪表板**（ECharts）
   - **服务器实时监控**、**备份管理器**、**自动化批处理作业**、**用户与权限管理**
   - **数据字典 HTML 导出**、**多语言实体代码生成**、**CSV / JSON / XLSX / SQL 导入导出与转储**
+- **端到端加密云同步（5 种后端，零新增依赖）**：支持 WebDAV（推荐：坚果云/NAS/Alist）、SSH / SFTP（直连自有云服务器，支持密码与私钥）、Git 私有仓库（Gitee/GitHub）、S3 兼容对象存储（OSS/COS/R2/MinIO）及本地同步盘目录（OneDrive/iCloud 等）；基于 `scrypt` + `AES-256-GCM` 端到端加密与 10 项范围三方合并，支持跨机器凭据重加密与 5 份同步前本地恢复点。
 - **桌面体验与轻量模式**
+  - Apple HIG（macOS Sequoia / SF Symbols）视觉与交互体系：18 款引擎统一连贯圆角矩形（Squircle）图标、SF Symbols 光学线宽、精简核心工具栏与「更多」菜单、原生感 `AlertDialog`、macOS 菜单栏悬停切换、Spotlight 键盘导航、零闪烁启动、窗口位置多屏记忆及 Windows/Linux 轻量渲染降耗。
   - 浅色 / 深色双主题、全局缩放（`75%–150%`）、可拖拽分栏与窄窗口自适应折叠
   - 应用内外观与字体偏好设置（`Ctrl+,`，支持 UI / 编辑器 / 数据网格独立调字体与字号）
   - 支持免安装轻量托盘启动器（`SQLGod-<version>-windows-x64-lite.exe`）共享系统浏览器内核
@@ -86,10 +88,10 @@ npm run build
 ### Windows 本地打包
 
 ```bash
-# 生成独立安装版 (SQLGod-1.3.0-windows-x64-setup.exe) 与便携版 (SQLGod-1.3.0-windows-x64-portable.exe)
+# 生成独立安装版 (SQLGod-1.4.0-windows-x64-setup.exe) 与便携版 (SQLGod-1.4.0-windows-x64-portable.exe)
 npm run package:win
 
-# 编译轻量托盘启动器 (SQLGod-1.3.0-windows-x64-lite.exe，需搭配本机 Node.js 与构建后的源码目录使用)
+# 编译轻量托盘启动器 (SQLGod-1.4.0-windows-x64-lite.exe，需搭配本机 Node.js 与构建后的源码目录使用)
 npm run package:lite
 ```
 
@@ -116,7 +118,7 @@ npm run package:linux
 ### GitHub Actions 自动构建与 Release 发布
 
 仓库已配置 [`.github/workflows/release.yml`](.github/workflows/release.yml)，并在 [`CHANGELOG.md`](CHANGELOG.md) 中维护各版本详细更新说明，支持两条触发路径：
-1. **推送版本标签自动发布**：执行 `git tag v1.3.0` 并 `git push origin v1.3.0` 后，云端会并行构建 Windows（x64 `.exe` 及 `.blockmap` / `latest.yml`）、macOS（`arm64` / `x64` `.dmg` 与 `.zip`）以及 Linux（x64 `.AppImage` / `.deb` / `.rpm` 及 `latest-linux.yml`），所有包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>` 命名规范，并由 [`scripts/extract-release-notes.mjs`](scripts/extract-release-notes.mjs) 自动从 `CHANGELOG.md` 提取当期详细更新说明、安装包清单与首次启动提示一并发布。
+1. **推送版本标签自动发布**：执行 `git tag v1.4.0` 并 `git push origin v1.4.0` 后，云端会并行构建 Windows（x64 `.exe` 及 `.blockmap` / `latest.yml`）、macOS（`arm64` / `x64` `.dmg` 与 `.zip`）以及 Linux（x64 `.AppImage` / `.deb` / `.rpm` 及 `latest-linux.yml`），所有包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>` 命名规范，并由 [`scripts/extract-release-notes.mjs`](scripts/extract-release-notes.mjs) 自动从 `CHANGELOG.md` 提取当期详细更新说明、安装包清单与首次启动提示一并发布。
 2. **手动试构建**：在 GitHub 仓库的 **Actions → Release → Run workflow** 点击触发，可在不发布 Release 的情况下先验证三端跨平台构建并下载测试产物。
 
 > **提示**：由于打包后的 `.exe` / `.dmg` / `.AppImage` / `.deb` / `.rpm` 文件体积较大，`.gitignore` 已默认排除 `release/`、`release-latest/`、`release-*/`、`*.exe`、`*.dmg`、`*.pkg`、`*.AppImage`、`*.deb`、`*.rpm`、`release-notes.md` 与 `node_modules/`，请通过 **GitHub Releases** 或 Actions 产物下载安装包。

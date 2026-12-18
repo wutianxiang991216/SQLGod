@@ -7,6 +7,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import type {
   ColumnInfo,
   ForeignKeyInfo,
@@ -15,6 +16,7 @@ import type {
 } from '../../../shared/types';
 import { useAppStore, type WorkspaceTab } from '../../store/useAppStore';
 import { apiFetch } from '../../utils/api';
+import { promptDialog } from '../../utils/dialog';
 
 const SQL_TYPES_COMMON = [
   'INTEGER',
@@ -31,7 +33,14 @@ const SQL_TYPES_COMMON = [
 ];
 
 export const TableDesignerView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
-  const { loadDatabaseSummary, updateTabTitle, setTabDirty, notify } = useAppStore();
+  const { loadDatabaseSummary, updateTabTitle, setTabDirty, notify } = useAppStore(
+    useShallow((s) => ({
+      loadDatabaseSummary: s.loadDatabaseSummary,
+      updateTabTitle: s.updateTabTitle,
+      setTabDirty: s.setTabDirty,
+      notify: s.notify,
+    }))
+  );
   const connId = tab.connectionId!;
   const db = tab.database || 'main';
   const isNew = Boolean(tab.isNewTable);
@@ -153,10 +162,21 @@ export const TableDesignerView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
 
   const handleSave = async () => {
     let targetName = draft.tableName.trim();
+    let nextDraft = draft;
     if (!targetName) {
-      targetName = window.prompt('请输入表名:', 'new_table') || '';
-      if (!targetName.trim()) return;
-      draft.tableName = targetName.trim();
+      const prompted = await promptDialog({
+        title: '保存表结构',
+        message: '请输入要创建或保存的数据表名称',
+        defaultValue: 'new_table',
+        placeholder: '输入表名',
+        confirmLabel: '保存',
+        cancelLabel: '取消',
+        validate: (val) => (!val.trim() ? '表名不能为空' : null),
+      });
+      if (!prompted || !prompted.trim()) return;
+      targetName = prompted.trim();
+      nextDraft = { ...draft, tableName: targetName };
+      setDraft(nextDraft);
     }
     setSaving(true);
     try {
@@ -164,7 +184,7 @@ export const TableDesignerView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
         method: 'POST',
         body: JSON.stringify({
           original,
-          draft,
+          draft: nextDraft,
           isNew: isNew && !original,
         }),
       });

@@ -328,7 +328,7 @@ export const EsConsoleView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
       >
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 font-semibold text-[13px]">
-            <Search size={15} style={{ color: '#00bfb3' }} />
+            <Search size={15} style={{ color: 'var(--nv-icon-teal)' }} />
             <span>{conn?.name || 'Elasticsearch'}</span>
             {overview && (
               <span
@@ -736,7 +736,7 @@ export const EsConsoleView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
                     >
                       <td className="px-3 py-1.5 font-medium nv-mono">
                         <div className="flex items-center gap-1.5">
-                          <Database size={12} style={{ color: '#00bfb3' }} />
+                          <Database size={12} style={{ color: 'var(--nv-icon-teal)' }} />
                           <span>{idx.index}</span>
                         </div>
                         {idx.aliases.length > 0 && (

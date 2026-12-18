@@ -8,15 +8,49 @@ import {
   Plus,
   RefreshCw,
   Search,
+  SquareFunction,
   Table2,
   Trash2,
   Upload,
+  X,
   Zap,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch, formatBytes } from '../../utils/api';
+import { confirmDialog } from '../../utils/dialog';
+import { EngineIcon } from '../common/EngineIcon';
 
-export const ObjectsView: React.FC = () => {
+type ObjectKind = 'table' | 'view' | 'trigger' | 'function';
+
+function getObjectColor(kind: ObjectKind): string {
+  switch (kind) {
+    case 'view':
+      return 'var(--nv-icon-teal)';
+    case 'trigger':
+      return 'var(--nv-icon-orange)';
+    case 'function':
+      return 'var(--nv-icon-purple)';
+    default:
+      return 'var(--nv-icon-blue)';
+  }
+}
+
+function renderObjectIcon(kind: ObjectKind, size: number) {
+  const color = getObjectColor(kind);
+  switch (kind) {
+    case 'view':
+      return <Eye size={size} style={{ color }} />;
+    case 'trigger':
+      return <Zap size={size} style={{ color }} />;
+    case 'function':
+      return <SquareFunction size={size} style={{ color }} />;
+    default:
+      return <Table2 size={size} style={{ color }} />;
+  }
+}
+
+export const ObjectsView: React.FC = React.memo(() => {
   const {
     connections,
     openIds,
@@ -35,7 +69,27 @@ export const ObjectsView: React.FC = () => {
     setSelection,
     setModal,
     notify,
-  } = useAppStore();
+  } = useAppStore(
+    useShallow((s) => ({
+      connections: s.connections,
+      openIds: s.openIds,
+      databasesByConn: s.databasesByConn,
+      summaryByConnDb: s.summaryByConnDb,
+      selection: s.selection,
+      openConnection: s.openConnection,
+      loadDatabases: s.loadDatabases,
+      loadDatabaseSummary: s.loadDatabaseSummary,
+      openTableTab: s.openTableTab,
+      openTableDesignTab: s.openTableDesignTab,
+      openQueryTab: s.openQueryTab,
+      openRedisTab: s.openRedisTab,
+      openEsConsoleTab: s.openEsConsoleTab,
+      setExpandNode: s.setExpandNode,
+      setSelection: s.setSelection,
+      setModal: s.setModal,
+      notify: s.notify,
+    }))
+  );
 
   const [viewMode, setViewMode] = useState<'details' | 'grid'>('details');
   const [search, setSearch] = useState('');
@@ -121,15 +175,23 @@ export const ObjectsView: React.FC = () => {
 
   const handleDeleteSelected = async () => {
     if (!activeConnId || !activeDb || !selectedRow || category !== 'tables') return;
-    if (!window.confirm(`确定永久删除表 "${selectedRow}" 吗？`)) return;
+    const targetTable = selectedRow;
+    const ok = await confirmDialog({
+      title: '删除表',
+      message: `确定永久删除表「${targetTable}」吗？表结构与数据将无法恢复。`,
+      confirmLabel: '删除表',
+      cancelLabel: '取消',
+      destructive: true,
+    });
+    if (!ok) return;
     try {
       await apiFetch(
-        `/api/objects/${activeConnId}/${encodeURIComponent(activeDb)}/tables/${encodeURIComponent(selectedRow)}`,
+        `/api/objects/${activeConnId}/${encodeURIComponent(activeDb)}/tables/${encodeURIComponent(targetTable)}`,
         { method: 'DELETE' }
       );
       await loadDatabaseSummary(activeConnId, activeDb);
-      setSelectedRow(null);
-      notify('success', '表已删除', selectedRow);
+      setSelectedRow((prev) => (prev === targetTable ? null : prev));
+      notify('success', '表已删除', targetTable);
     } catch (err) {
       notify('error', '删除表失败', err instanceof Error ? err.message : String(err));
     }
@@ -138,7 +200,11 @@ export const ObjectsView: React.FC = () => {
   if (!activeConn) {
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-        <Table2 size={42} className="mb-3 opacity-30" />
+        <img
+          src="./favicon.png"
+          alt="SQLGod"
+          className="w-12 h-12 rounded-[11px] mb-3 object-contain opacity-90 shadow-sm"
+        />
         <div className="text-[14px] font-semibold mb-1">欢迎使用 SQLGod</div>
         <div className="text-[12px] mb-4" style={{ color: 'var(--nv-text-secondary)' }}>
           请先新建数据库连接，或在左侧连接树中打开已有连接。
@@ -270,15 +336,34 @@ export const ObjectsView: React.FC = () => {
           <div className="relative">
             <Search
               size={12}
-              className="absolute left-2 top-1.5 pointer-events-none"
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
               style={{ color: 'var(--nv-text-muted)' }}
             />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && search) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSearch('');
+                }
+              }}
               placeholder={`筛选${category === 'views' ? '视图' : category === 'functions' ? '函数' : category === 'triggers' ? '触发器' : '表'}...`}
-              className="nv-input pl-6 w-44"
+              className="nv-input !pl-7 !pr-7 w-44"
             />
+            {search && (
+              <button
+                type="button"
+                aria-label="清除筛选"
+                title="清除筛选 (Esc)"
+                onClick={() => setSearch('')}
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 hover:bg-[var(--nv-bg-toolbar-hover)] cursor-pointer"
+                style={{ color: 'var(--nv-text-muted)' }}
+              >
+                <X size={11} />
+              </button>
+            )}
           </div>
 
           <div className="nv-segmented">
@@ -350,7 +435,7 @@ export const ObjectsView: React.FC = () => {
               data-testid="objects-open-es-console-btn"
               onClick={() => openEsConsoleTab(activeConn.id)}
               className="text-[11px] font-medium hover:underline cursor-pointer"
-              style={{ color: '#00a396' }}
+              style={{ color: 'var(--nv-icon-teal)' }}
             >
               + 打开 ES 控制台 (Dev Tools)
             </button>
@@ -373,6 +458,7 @@ export const ObjectsView: React.FC = () => {
       {/* Main Object Listing */}
       {!isConnOpen ? (
         <div className="flex-1 flex flex-col items-center justify-center p-6">
+          <EngineIcon engine={activeConn.engine} size={32} className="mb-2.5" />
           <div className="text-[13px] font-medium mb-2">
             连接 "{activeConn.name}" 尚未打开
           </div>
@@ -428,7 +514,18 @@ export const ObjectsView: React.FC = () => {
           </button>
         </div>
       ) : viewMode === 'details' ? (
-        <div className="flex-1 overflow-auto">
+        <div
+          className="flex-1 overflow-auto"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && selectedRow) {
+              const found = items.find((i) => i.name === selectedRow);
+              if (found) {
+                e.preventDefault();
+                handleOpenSelected(found.name, found.schema);
+              }
+            }
+          }}
+        >
           <table className="w-full border-collapse text-[12px]">
             <thead
               style={{
@@ -453,6 +550,8 @@ export const ObjectsView: React.FC = () => {
                 return (
                   <tr
                     key={item.name}
+                    tabIndex={0}
+                    aria-selected={isSel}
                     onClick={() => {
                       setSelectedRow(item.name);
                       if (item.kind === 'table' || item.kind === 'view' || item.kind === 'trigger') {
@@ -466,6 +565,13 @@ export const ObjectsView: React.FC = () => {
                       }
                     }}
                     onDoubleClick={() => handleOpenSelected(item.name, item.schema)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleOpenSelected(item.name, item.schema);
+                      }
+                    }}
                     style={{
                       background: isSel
                         ? 'var(--nv-bg-selected)'
@@ -474,16 +580,10 @@ export const ObjectsView: React.FC = () => {
                           : 'var(--nv-bg-surface)',
                       borderBottom: '1px solid var(--nv-border-light)',
                     }}
-                    className="cursor-pointer hover:bg-[var(--nv-bg-grid-hover)]"
+                    className="cursor-pointer hover:bg-[var(--nv-bg-grid-hover)] focus:outline-none"
                   >
                     <td className="px-3 py-1.5 font-medium flex items-center gap-2">
-                      {item.kind === 'view' ? (
-                        <Eye size={13} style={{ color: '#059669' }} />
-                      ) : item.kind === 'trigger' ? (
-                        <Zap size={13} style={{ color: '#d97706' }} />
-                      ) : (
-                        <Table2 size={13} style={{ color: '#2b7cd3' }} />
-                      )}
+                      {renderObjectIcon(item.kind, 13)}
                       <span>{item.name}</span>
                     </td>
                     {category === 'tables' && (
@@ -519,19 +619,48 @@ export const ObjectsView: React.FC = () => {
         <div className="flex-1 overflow-auto p-4 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 content-start">
           {items.map((item) => {
             const isSel = selectedRow === item.name;
+            const iconColor = getObjectColor(item.kind);
             return (
               <div
                 key={item.name}
-                onClick={() => setSelectedRow(item.name)}
+                tabIndex={0}
+                aria-selected={isSel}
+                onClick={() => {
+                  setSelectedRow(item.name);
+                  if (item.kind === 'table' || item.kind === 'view' || item.kind === 'trigger') {
+                    setSelection({
+                      type: item.kind,
+                      connectionId: activeConn.id,
+                      database: activeDb,
+                      name: item.name,
+                      schema: item.schema,
+                    });
+                  }
+                }}
                 onDoubleClick={() => handleOpenSelected(item.name, item.schema)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleOpenSelected(item.name, item.schema);
+                  }
+                }}
                 style={{
                   background: isSel ? 'var(--nv-bg-selected)' : 'var(--nv-bg-panel)',
                   border: `1px solid ${isSel ? 'var(--nv-accent)' : 'var(--nv-border-light)'}`,
                   boxShadow: 'var(--nv-shadow-card)',
                 }}
-                className="rounded-[10px] p-3 flex flex-col items-center gap-1.5 text-center cursor-pointer hover:border-[var(--nv-accent)] transition-all"
+                className="rounded-[10px] p-3 flex flex-col items-center gap-1.5 text-center cursor-pointer hover:border-[var(--nv-accent)] transition-all focus:outline-none"
               >
-                <Table2 size={24} style={{ color: '#2b7cd3' }} />
+                <div
+                  className="w-10 h-10 rounded-[10px] flex items-center justify-center"
+                  style={{
+                    background: `color-mix(in srgb, ${iconColor} 12%, transparent)`,
+                    border: `0.5px solid color-mix(in srgb, ${iconColor} 22%, transparent)`,
+                  }}
+                >
+                  {renderObjectIcon(item.kind, 20)}
+                </div>
                 <div className="font-medium text-[12px] truncate w-full">{item.name}</div>
                 {category === 'tables' && (
                   <div className="text-[10.5px]" style={{ color: 'var(--nv-text-muted)' }}>
@@ -545,4 +674,6 @@ export const ObjectsView: React.FC = () => {
       )}
     </div>
   );
-};
+});
+
+ObjectsView.displayName = 'ObjectsView';

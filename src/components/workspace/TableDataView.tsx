@@ -24,10 +24,11 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Sparkles,
   Upload,
-  Wrench,
 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import type {
   FilterCondition,
   ForeignKeyInfo,
@@ -56,9 +57,15 @@ interface PendingRowInsert {
 }
 
 export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
+  const connId = tab.connectionId!;
+  const db = tab.database || 'main';
+  const table = tab.tableName!;
+  const schema = tab.schema;
+  const structureKey = `${connId}::${db}::${table}`;
+
   const {
-    connections,
-    structuresByKey,
+    isReadOnly,
+    tableStructure,
     loadTableStructure,
     setModal,
     openTableTab,
@@ -67,15 +74,22 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
     loadDatabaseSummary,
     notify,
     setStatusMessage,
-    fontSettings,
-  } = useAppStore();
-
-  const connId = tab.connectionId!;
-  const db = tab.database || 'main';
-  const table = tab.tableName!;
-  const schema = tab.schema;
-  const conn = connections.find((c) => c.id === connId);
-  const isReadOnly = Boolean(conn?.readOnly);
+    gridFontSize,
+  } = useAppStore(
+    useShallow((s) => ({
+      isReadOnly: Boolean(s.connections.find((c) => c.id === connId)?.readOnly),
+      tableStructure: s.structuresByKey[structureKey],
+      loadTableStructure: s.loadTableStructure,
+      setModal: s.setModal,
+      openTableTab: s.openTableTab,
+      openTableDesignTab: s.openTableDesignTab,
+      setTabDirty: s.setTabDirty,
+      loadDatabaseSummary: s.loadDatabaseSummary,
+      notify: s.notify,
+      setStatusMessage: s.setStatusMessage,
+      gridFontSize: s.fontSettings.gridFontSize,
+    }))
+  );
 
   const [columns, setColumns] = useState<GridColumnMeta[]>([]);
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
@@ -102,8 +116,6 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
   const [hiddenCols, setHiddenCols] = useState<Record<string, boolean>>({});
   const [colWidths, setColWidths] = useState<Record<string, number>>({});
 
-  const structureKey = `${connId}::${db}::${table}`;
-  const tableStructure = structuresByKey[structureKey];
   const fkByCol = useMemo(() => {
     const map: Record<string, ForeignKeyInfo> = {};
     for (const fk of tableStructure?.foreignKeys || []) {
@@ -231,6 +243,18 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [fetchData, pageSize]);
 
+  useEffect(() => {
+    if (!showSqlPreviewModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setShowSqlPreviewModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showSqlPreviewModal]);
+
   const visibleColumns = useMemo(
     () => columns.filter((c) => !hiddenCols[c.name]),
     [columns, hiddenCols]
@@ -249,7 +273,7 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
     return [...existing, ...inserted];
   }, [rows, pendingUpdates, pendingInserts, getRowIdentity]);
 
-  const gridRowHeight = Math.max(25, Math.round(fontSettings.gridFontSize * 2.15));
+  const gridRowHeight = Math.max(25, Math.round(gridFontSize * 2.15));
 
   const rowVirtualizer = useVirtualizer({
     count: combinedRows.length,
@@ -544,7 +568,7 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
                   background: 'var(--nv-bg-surface)',
                   border: '1px solid var(--nv-border)',
                 }}
-                className="absolute left-0 top-full mt-1 z-40 w-52 max-h-64 overflow-y-auto rounded p-2 shadow-lg space-y-1"
+                className="nv-popover-in absolute left-0 top-full mt-1 z-40 w-52 max-h-64 overflow-y-auto rounded-[8px] p-2 shadow-lg space-y-1"
               >
                 <div className="flex items-center justify-between text-[11px] font-semibold pb-1">
                   <span>显示列</span>
@@ -606,7 +630,7 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
             onClick={() => openTableDesignTab(connId, db, table, schema)}
             className="nv-btn"
           >
-            <Wrench size={12} />
+            <SlidersHorizontal size={12} />
             设计表
           </button>
 
@@ -646,7 +670,7 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
                   background: 'var(--nv-bg-surface)',
                   border: '1px solid var(--nv-border)',
                 }}
-                className="absolute left-0 top-full mt-1 z-40 w-44 rounded p-1 shadow-lg space-y-0.5 text-[11.5px]"
+                className="nv-popover-in absolute left-0 top-full mt-1 z-40 w-44 rounded-[8px] p-1 shadow-lg space-y-0.5 text-[11.5px]"
               >
                 {(
                   [
@@ -1430,10 +1454,15 @@ export const TableDataView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
       )}
 
       {showSqlPreviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setShowSqlPreviewModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+        >
           <div
             data-testid="grid-sql-preview-modal"
-            className="w-full max-w-2xl rounded-md shadow-2xl flex flex-col max-h-[80vh] overflow-hidden"
+            className="nv-sheet-in w-full max-w-2xl rounded-[12px] shadow-2xl flex flex-col max-h-[80vh] overflow-hidden"
             style={{
               background: 'var(--nv-bg-surface)',
               border: '1px solid var(--nv-border)',

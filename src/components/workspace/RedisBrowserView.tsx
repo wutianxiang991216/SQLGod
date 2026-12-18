@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, RefreshCw, Save, Terminal, Trash2 } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import type { RedisKeyDetail, RedisKeyItem } from '../../../shared/types';
 import { useAppStore, type WorkspaceTab } from '../../store/useAppStore';
 import { apiFetch } from '../../utils/api';
+import { promptDialog } from '../../utils/dialog';
 
 export const RedisBrowserView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
-  const { notify } = useAppStore();
+  const { notify } = useAppStore(useShallow((s) => ({ notify: s.notify })));
   const connId = tab.connectionId!;
   const db = tab.database || 'db0';
 
@@ -79,18 +81,31 @@ export const RedisBrowserView: React.FC<{ tab: WorkspaceTab }> = ({ tab }) => {
   };
 
   const handleNewKey = async () => {
-    const keyName = window.prompt('输入新键名:', 'app:sample:key');
-    if (!keyName) return;
-    await apiFetch(`/api/redis/${connId}/${encodeURIComponent(db)}/key`, {
-      method: 'POST',
-      body: JSON.stringify({
-        key: keyName,
-        type: 'string',
-        value: 'hello',
-      }),
+    const keyName = await promptDialog({
+      title: '新建 Redis 键',
+      message: '输入新键名（将创建默认 string 键值）',
+      defaultValue: 'app:sample:key',
+      placeholder: '例如 app:sample:key',
+      confirmLabel: '创建',
+      cancelLabel: '取消',
+      validate: (val) => (!val.trim() ? '键名不能为空' : null),
     });
-    await loadKeys();
-    openKey(keyName);
+    if (!keyName || !keyName.trim()) return;
+    const trimmedKey = keyName.trim();
+    try {
+      await apiFetch(`/api/redis/${connId}/${encodeURIComponent(db)}/key`, {
+        method: 'POST',
+        body: JSON.stringify({
+          key: trimmedKey,
+          type: 'string',
+          value: 'hello',
+        }),
+      });
+      await loadKeys();
+      openKey(trimmedKey);
+    } catch (err) {
+      notify('error', '新建键失败', err instanceof Error ? err.message : String(err));
+    }
   };
 
   const runCli = async () => {

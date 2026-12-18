@@ -6,8 +6,8 @@ import {
   FolderOpen,
   Loader2,
   Plug,
+  SquareTerminal,
   Table2,
-  Terminal,
   X,
   XCircle,
 } from 'lucide-react';
@@ -33,6 +33,7 @@ import type {
   ConnectionTestResult,
   DatabaseEngine,
 } from '../../../shared/types';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../store/useAppStore';
 import { apiFetch } from '../../utils/api';
 import { ENGINE_META, EngineIcon } from '../common/EngineIcon';
@@ -63,7 +64,14 @@ export const ConnectionModal: React.FC<{
   initialTab?: 'general' | 'advanced' | 'ssl' | 'ssh' | 'color';
   onClose: () => void;
 }> = ({ editConn, defaultEngine, initialTab, onClose }) => {
-  const { theme, folders, loadConnections, notify } = useAppStore();
+  const { theme, folders, loadConnections, notify } = useAppStore(
+    useShallow((s) => ({
+      theme: s.theme,
+      folders: s.folders,
+      loadConnections: s.loadConnections,
+      notify: s.notify,
+    }))
+  );
   const initialEngine = editConn?.engine || defaultEngine || 'mysql';
 
   const [tab, setTab] = useState<'general' | 'advanced' | 'ssl' | 'ssh' | 'color'>(
@@ -222,20 +230,29 @@ export const ConnectionModal: React.FC<{
           { name: 'SQLite 数据库', extensions: ['sqlite', 'sqlite3', 'db'] },
           { name: '所有文件', extensions: ['*'] },
         ],
+        includeContent: false,
       });
       if (picked) setFilePath(picked.filePath);
     }
   };
 
+  const isModalBusy = saving || testing;
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4">
+    <div
+      data-modal-busy={isModalBusy ? 'true' : undefined}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !isModalBusy) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+    >
       <div
         data-testid="connection-modal"
         style={{
           background: 'var(--nv-bg-surface)',
           border: '1px solid var(--nv-border)',
         }}
-        className="w-full max-w-[700px] max-h-[90vh] rounded shadow-2xl overflow-hidden flex flex-col text-[12px]"
+        className="nv-sheet-in w-full max-w-[700px] max-h-[90vh] rounded-[12px] shadow-2xl overflow-hidden flex flex-col text-[12px]"
       >
         {/* Modal Title */}
         <div
@@ -246,7 +263,7 @@ export const ConnectionModal: React.FC<{
           className="h-9 px-3 flex items-center justify-between shrink-0"
         >
           <div className="flex items-center gap-2 font-semibold">
-            <EngineIcon engine={engine} size={17} />
+            <EngineIcon engine={engine} size={19} />
             <span>
               {editConn ? `编辑连接 — ${editConn.name}` : `新建连接 (${ENGINE_META[engine].label})`}
             </span>
@@ -291,9 +308,9 @@ export const ConnectionModal: React.FC<{
                           background: active ? 'var(--nv-accent-soft)' : 'transparent',
                           border: `1px solid ${active ? 'var(--nv-accent)' : 'transparent'}`,
                         }}
-                        className="px-2 py-0.5 rounded flex items-center gap-1.5 cursor-pointer shrink-0 text-[11.5px]"
+                        className="px-2 py-1 rounded-[7px] flex items-center gap-1.5 cursor-pointer shrink-0 text-[11.5px] transition-colors hover:bg-[var(--nv-bg-toolbar-hover)]"
                       >
-                        <EngineIcon engine={eng} size={14} />
+                        <EngineIcon engine={eng} size={16} />
                         <span>{ENGINE_META[eng].label}</span>
                       </button>
                     );
@@ -944,10 +961,13 @@ export const ConnectionModal: React.FC<{
                   >
                     <ChevronRight size={12} className="opacity-70 shrink-0" />
                     <div className="relative shrink-0">
-                      <EngineIcon engine={engine} size={15} />
+                      <EngineIcon engine={engine} size={17} />
                       <span
-                        className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white"
-                        style={{ background: 'var(--nv-green)' }}
+                        className="absolute -bottom-0.5 -right-0.5 w-[7px] h-[7px] rounded-full"
+                        style={{
+                          background: 'var(--nv-green)',
+                          boxShadow: '0 0 0 1.5px var(--nv-bg-surface)',
+                        }}
                       />
                     </div>
                     <span className="text-[12px] font-medium truncate flex-1">{previewName}</span>
@@ -987,7 +1007,7 @@ export const ConnectionModal: React.FC<{
                         />
                       )}
                       <span className="shrink-0 flex items-center opacity-85">
-                        <Terminal size={13} strokeWidth={1.65} />
+                        <SquareTerminal size={13} strokeWidth={1.65} />
                       </span>
                       <span className="truncate">查询 ({previewName})</span>
                       {previewStyles && resolvedBadge && (

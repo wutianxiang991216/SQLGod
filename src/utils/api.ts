@@ -23,6 +23,8 @@ export interface ElectronApiBridge {
   openFileDialog: (opts?: {
     title?: string;
     filters?: { name: string; extensions: string[] }[];
+    defaultPath?: string;
+    includeContent?: boolean;
   }) => Promise<{ filePath: string; name: string; contentBase64: string } | null>;
   saveFileDialog: (opts?: {
     title?: string;
@@ -30,6 +32,10 @@ export interface ElectronApiBridge {
     filters?: { name: string; extensions: string[] }[];
     contentBase64?: string;
   }) => Promise<{ filePath: string } | null>;
+  openDirectoryDialog?: (opts?: {
+    title?: string;
+    defaultPath?: string;
+  }) => Promise<string | null>;
   setZoomFactor?: (factor: number) => void;
   getZoomFactor?: () => number;
   openExternal?: (url: string) => Promise<boolean>;

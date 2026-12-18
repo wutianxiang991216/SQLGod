@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { getCssZoomFactor } from '../../utils/zoom';
@@ -16,10 +23,17 @@ export interface ContextMenuItem {
   onClick?: () => void;
 }
 
+type NavMode = 'pointer' | 'keyboard';
+
 const ContextMenuPanel: React.FC<{
   items: ContextMenuItem[];
   onClose: () => void;
   zoom: number;
+  isTopActive: boolean;
+  navMode: NavMode;
+  onNavModeChange: (mode: NavMode) => void;
+  autoFocusFirst?: boolean;
+  onRequestCloseSub?: () => void;
   testId?: string;
   panelRef?: React.RefObject<HTMLDivElement | null>;
   style?: React.CSSProperties;
@@ -29,6 +43,11 @@ const ContextMenuPanel: React.FC<{
   items,
   onClose,
   zoom,
+  isTopActive,
+  navMode,
+  onNavModeChange,
+  autoFocusFirst = false,
+  onRequestCloseSub,
   testId,
   panelRef,
   style,
@@ -37,13 +56,34 @@ const ContextMenuPanel: React.FC<{
 }) => {
   const localRef = useRef<HTMLDivElement>(null);
   const resolvedRef = panelRef || localRef;
+  const enabledItems = useMemo(
+    () => items.filter((item) => !item.divider && !item.disabled),
+    [items]
+  );
+
+  const [activeItemId, setActiveItemId] = useState<string | null>(() =>
+    autoFocusFirst ? enabledItems[0]?.id ?? null : null
+  );
   const [openSubId, setOpenSubId] = useState<string | null>(null);
+  const [subOpenedByKeyboard, setSubOpenedByKeyboard] = useState(false);
   const [subPos, setSubPos] = useState<{ openLeft: boolean; topOffset: number }>({
     openLeft: false,
     topOffset: -4,
   });
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const subPanelRef = useRef<HTMLDivElement | null>(null);
+
+  const isPanelInteractive = isTopActive && openSubId === null;
+
+  useEffect(() => {
+    if (
+      activeItemId !== null &&
+      !enabledItems.some((item) => item.id === activeItemId)
+    ) {
+      setActiveItemId(autoFocusFirst ? enabledItems[0]?.id ?? null : null);
+    }
+  }, [activeItemId, enabledItems, autoFocusFirst]);
 
   useLayoutEffect(() => {
     const el = resolvedRef.current;
@@ -83,15 +123,120 @@ const ContextMenuPanel: React.FC<{
     );
   }, [openSubId, zoom]);
 
+  useEffect(() => {
+    if (!isPanelInteractive) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+
+      if (e.key === 'ArrowLeft' && onRequestCloseSub) {
+        e.preventDefault();
+        e.stopPropagation();
+        onNavModeChange('keyboard');
+        onRequestCloseSub();
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (enabledItems.length === 0) return;
+        onNavModeChange('keyboard');
+
+        const currentIndex = enabledItems.findIndex((item) => item.id === activeItemId);
+        let nextIndex: number;
+        if (currentIndex === -1) {
+          nextIndex = e.key === 'ArrowDown' ? 0 : enabledItems.length - 1;
+        } else {
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          nextIndex = (currentIndex + step + enabledItems.length) % enabledItems.length;
+        }
+        const nextId = enabledItems[nextIndex].id;
+        setActiveItemId(nextId);
+        buttonRefs.current[nextId]?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (enabledItems.length === 0) return;
+        onNavModeChange('keyboard');
+        const nextId =
+          e.key === 'Home' ? enabledItems[0].id : enabledItems[enabledItems.length - 1].id;
+        setActiveItemId(nextId);
+        buttonRefs.current[nextId]?.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+
+      const activeItem = enabledItems.find((item) => item.id === activeItemId);
+      if (!activeItem) return;
+
+      const hasChildren = Boolean(activeItem.children && activeItem.children.length > 0);
+
+      if (e.key === 'ArrowRight') {
+        if (hasChildren) {
+          e.preventDefault();
+          e.stopPropagation();
+          onNavModeChange('keyboard');
+          setSubOpenedByKeyboard(true);
+          setSubPos({ openLeft: false, topOffset: -4 });
+          setOpenSubId(activeItem.id);
+        }
+        return;
+      }
+
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (hasChildren) {
+          onNavModeChange('keyboard');
+          setSubOpenedByKeyboard(true);
+          setSubPos({ openLeft: false, topOffset: -4 });
+          setOpenSubId(activeItem.id);
+          return;
+        }
+        if (activeItem.onClick) {
+          activeItem.onClick();
+          onClose();
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [
+    isPanelInteractive,
+    enabledItems,
+    activeItemId,
+    onClose,
+    onNavModeChange,
+    onRequestCloseSub,
+  ]);
+
   return (
     <div
       ref={resolvedRef}
+      role="menu"
       data-testid={testId}
+      data-keyboard-nav={navMode === 'keyboard' ? 'true' : 'false'}
       style={{
         color: 'var(--nv-text)',
         ...style,
       }}
-      className={`nv-menu-glass min-w-[216px] rounded-[10px] p-1 text-[12px] select-none ${className || ''}`}
+      className={`nv-menu-glass nv-popover-in min-w-[216px] rounded-[10px] p-1 text-[12px] select-none ${className || ''}`}
+      onMouseLeave={() => {
+        if (openSubId === null && navMode === 'pointer') {
+          setActiveItemId(null);
+        }
+      }}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -102,6 +247,7 @@ const ContextMenuPanel: React.FC<{
           return (
             <div
               key={item.id}
+              role="separator"
               style={{ borderTop: '1px solid var(--nv-border-light)' }}
               className="mx-2 my-1"
             />
@@ -110,12 +256,29 @@ const ContextMenuPanel: React.FC<{
 
         const hasChildren = Boolean(item.children && item.children.length > 0);
         const isSubOpen = hasChildren && openSubId === item.id;
+        const isHighlighted = !item.disabled && activeItemId === item.id;
         const iconSlot =
           item.icon !== undefined
             ? item.icon
             : item.checked
               ? <Check size={12} className="shrink-0" />
               : null;
+
+        const handlePointerOverItem = () => {
+          if (navMode !== 'pointer') {
+            onNavModeChange('pointer');
+          }
+          setActiveItemId(item.disabled ? null : item.id);
+          if (hasChildren && !item.disabled) {
+            if (openSubId !== item.id) {
+              setSubOpenedByKeyboard(false);
+              setSubPos({ openLeft: false, topOffset: -4 });
+              setOpenSubId(item.id);
+            }
+          } else if (openSubId !== null) {
+            setOpenSubId(null);
+          }
+        };
 
         return (
           <div
@@ -124,22 +287,26 @@ const ContextMenuPanel: React.FC<{
               rowRefs.current[item.id] = node;
             }}
             className="relative"
-            onMouseEnter={() => {
-              if (hasChildren && !item.disabled) {
-                setSubPos({ openLeft: false, topOffset: -4 });
-                setOpenSubId(item.id);
-              } else {
-                setOpenSubId(null);
+            onMouseEnter={handlePointerOverItem}
+            onMouseMove={() => {
+              if (navMode !== 'pointer') {
+                onNavModeChange('pointer');
+                setActiveItemId(item.disabled ? null : item.id);
               }
             }}
           >
             <button
+              ref={(node) => {
+                buttonRefs.current[item.id] = node;
+              }}
               type="button"
+              role="menuitem"
               data-testid={`ctx-item-${item.id}`}
               disabled={item.disabled}
               onClick={() => {
                 if (item.disabled) return;
                 if (hasChildren) {
+                  setSubOpenedByKeyboard(false);
                   setOpenSubId((prev) => (prev === item.id ? null : item.id));
                   return;
                 }
@@ -150,7 +317,7 @@ const ContextMenuPanel: React.FC<{
               }}
               className={`nv-menu-item ${
                 item.danger ? 'nv-menu-item-danger' : ''
-              } ${isSubOpen ? 'nv-menu-item-active' : ''} ${
+              } ${isHighlighted || isSubOpen ? 'nv-menu-item-active' : ''} ${
                 item.disabled ? 'opacity-40 cursor-not-allowed' : ''
               }`}
               style={{
@@ -187,6 +354,14 @@ const ContextMenuPanel: React.FC<{
                   items={item.children}
                   onClose={onClose}
                   zoom={zoom}
+                  isTopActive={isTopActive && isSubOpen}
+                  navMode={navMode}
+                  onNavModeChange={onNavModeChange}
+                  autoFocusFirst={subOpenedByKeyboard}
+                  onRequestCloseSub={() => {
+                    setSubOpenedByKeyboard(false);
+                    setOpenSubId(null);
+                  }}
                   panelRef={subPanelRef}
                 />
               </div>
@@ -203,10 +378,11 @@ export const ContextMenu: React.FC<{
   y: number;
   items: ContextMenuItem[];
   onClose: () => void;
-}> = ({ x, y, items, onClose }) => {
+}> = React.memo(({ x, y, items, onClose }) => {
   const ref = useRef<HTMLDivElement>(null);
   const uiZoom = useAppStore((s) => s.uiZoom);
   const z = getCssZoomFactor(uiZoom);
+  const [navMode, setNavMode] = useState<NavMode>('pointer');
   const [measured, setMeasured] = useState<{ width: number; height: number }>({
     width: 224,
     height: items.length * 28 + 20,
@@ -218,18 +394,13 @@ export const ContextMenu: React.FC<{
         onClose();
       }
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
     const onViewportChange = () => onClose();
 
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('blur', onViewportChange);
     return () => {
       window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('blur', onViewportChange);
     };
@@ -254,6 +425,9 @@ export const ContextMenu: React.FC<{
       items={items}
       onClose={onClose}
       zoom={z}
+      isTopActive={true}
+      navMode={navMode}
+      onNavModeChange={setNavMode}
       testId="nv-context-menu"
       panelRef={ref}
       onLayoutMeasured={handleLayoutMeasured}
@@ -264,4 +438,4 @@ export const ContextMenu: React.FC<{
       }}
     />
   );
-};
+});
