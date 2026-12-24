@@ -456,7 +456,7 @@ export const TopChrome: React.FC = React.memo(() => {
         {
           label: appVersion ? `关于 SQLGod (v${appVersion})` : '关于 SQLGod',
           action: () =>
-            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.4.0'} · 多引擎数据库管理工具`),
+            notify('info', 'SQLGod', `当前版本：v${appVersion || '1.4.1'} · 多引擎数据库管理工具`),
         },
         {
           label: '快捷键说明',

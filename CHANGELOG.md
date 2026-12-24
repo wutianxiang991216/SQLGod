@@ -2,6 +2,11 @@
 
 本文件记录 **SQLGod** 各正式版本的功能新增、体验优化与问题修复；语义化版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.4.1] - 2026-12-24
+
+### 🎨 品牌图标升级
+- **全新 F1 茶杯头风格 2D 无脸戴冠数据库图标**：与 **TermGod v0.1.2** 采用成对家族设计语言——1930s 复古手绘墨线、深蓝宝石水粉背景搭配暖金背光晕染，光滑无五官的奶油-蔚蓝三层数据库圆柱配复古皇家金冠；同步重制 Apple Squircle 透明圆角 `build/icon.png`、Windows 7 档分辨率 `build/icon.ico`、macOS `build/icon.icns` 以及应用内 `public/favicon.png`。
+
 ## [1.4.0] - 2026-12-18
 
 ### ✨ 新增功能

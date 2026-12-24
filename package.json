@@ -1,6 +1,6 @@
 {
   "name": "sqlgod",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "SQLGod — multi-engine database management, visual filter, data comparison, and structure sync desktop studio",
   "homepage": "https://github.com/wutianxiang991216/SQLGod",

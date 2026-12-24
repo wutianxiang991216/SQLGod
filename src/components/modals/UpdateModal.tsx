@@ -200,7 +200,7 @@ export const UpdateModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const [showAllAssets, setShowAllAssets] = useState(false);
   const [showCurrentNotes, setShowCurrentNotes] = useState(false);
 
-  const currentVer = updateInfo?.currentVersion || appVersion || '1.4.0';
+  const currentVer = updateInfo?.currentVersion || appVersion || '1.4.1';
   const nativePhase = nativeUpdateStatus.phase;
   const isNativeActive =
     nativePhase === 'checking' || nativePhase === 'downloading' || nativePhase === 'downloaded';
