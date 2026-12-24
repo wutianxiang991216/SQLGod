@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/wutianxiang991216/SQLGod/releases"><img src="https://img.shields.io/badge/Release-v1.4.0-007AFF?style=flat-square&logo=github" alt="Release v1.4.0" /></a>
+  <a href="https://github.com/wutianxiang991216/SQLGod/releases"><img src="https://img.shields.io/badge/Release-v1.4.2-007AFF?style=flat-square&logo=github" alt="Release v1.4.2" /></a>
   <a href="https://github.com/wutianxiang991216/SQLGod/actions"><img src="https://img.shields.io/badge/GitHub%20Actions-Release-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions Release" /></a>
   <a href="#download"><img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4B5563?style=flat-square" alt="Platform: Windows | macOS | Linux" /></a>
   <a href="#engines"><img src="https://img.shields.io/badge/Engines-18%20(%E5%90%AB%209%20%E7%A7%8D%E5%9B%BD%E4%BA%A7%E5%BA%93)-10B981?style=flat-square" alt="Engines: 18 (含 9 种国产库)" /></a>
@@ -89,20 +89,20 @@
 
 ## 📥 快速下载与安装（30 秒上手）
 
-前往 GitHub Releases 获取最新正式版本 **v1.4.0**：
+前往 GitHub Releases 获取最新正式版本 **v1.4.2**：
 
-> 👉 **[立即下载 SQLGod v1.4.0（GitHub Releases Latest）](https://github.com/wutianxiang991216/SQLGod/releases/latest)**
+> 👉 **[立即下载 SQLGod v1.4.2（GitHub Releases Latest）](https://github.com/wutianxiang991216/SQLGod/releases/latest)**
 
-| 平台 | 架构 / 适用系统 | 安装包文件名（v1.4.0） | 软件内自动更新 | 说明 |
+| 平台 | 架构 / 适用系统 | 安装包文件名（v1.4.2） | 软件内自动更新 | 说明 |
 | :--- | :--- | :--- | :---: | :--- |
-| **Windows** | x64（安装版，推荐） | `SQLGod-1.4.0-windows-x64-setup.exe` | ✅ 支持 | 标准 NSIS 安装向导，支持自定义安装路径与桌面快捷方式 |
-| **Windows** | x64（便携版） | `SQLGod-1.4.0-windows-x64-portable.exe` | 浏览器下载 | 单文件免安装，适合 U 盘或临时环境解压即用 |
-| **Windows** | x64（轻量启动器） | `SQLGod-1.4.0-windows-x64-lite.exe` | 浏览器下载 | 轻量系统托盘启动器，需搭配本机 Node.js 与构建后的源码目录使用 |
-| **macOS** | Apple Silicon (M 系列) | `SQLGod-1.4.0-macos-arm64.dmg` / `.zip` | 浏览器下载 | 推荐 M1 / M2 / M3 / M4 芯片 Mac 使用 |
-| **macOS** | Intel | `SQLGod-1.4.0-macos-x64.dmg` / `.zip` | 浏览器下载 | 适用 Intel 处理器 Mac |
-| **Linux** | x86_64 通用 | `SQLGod-1.4.0-linux-x64.AppImage` | ✅ 支持 | 免安装单文件便携镜像，赋权后直接运行 |
-| **Linux** | Ubuntu / Debian / 统信 UOS / 银河麒麟 | `SQLGod-1.4.0-linux-x64.deb` | 浏览器下载 | 执行 `sudo apt install ./SQLGod-1.4.0-linux-x64.deb` 安装 |
-| **Linux** | Fedora / RHEL / openEuler / Rocky | `SQLGod-1.4.0-linux-x64.rpm` | 浏览器下载 | 执行 `sudo dnf install ./SQLGod-1.4.0-linux-x64.rpm` 安装 |
+| **Windows** | x64（安装版，推荐） | `SQLGod-1.4.2-windows-x64-setup.exe` | ✅ 支持 | 标准 NSIS 安装向导，支持自定义安装路径与桌面快捷方式 |
+| **Windows** | x64（便携版） | `SQLGod-1.4.2-windows-x64-portable.exe` | 浏览器下载 | 单文件免安装，适合 U 盘或临时环境解压即用 |
+| **Windows** | x64（轻量启动器） | `SQLGod-1.4.2-windows-x64-lite.exe` | 浏览器下载 | 轻量系统托盘启动器，需搭配本机 Node.js 与构建后的源码目录使用 |
+| **macOS** | Apple Silicon (M 系列) | `SQLGod-1.4.2-macos-arm64.dmg` / `.zip` | 浏览器下载 | 推荐 M1 / M2 / M3 / M4 芯片 Mac 使用 |
+| **macOS** | Intel | `SQLGod-1.4.2-macos-x64.dmg` / `.zip` | 浏览器下载 | 适用 Intel 处理器 Mac |
+| **Linux** | x86_64 通用 | `SQLGod-1.4.2-linux-x64.AppImage` | ✅ 支持 | 免安装单文件便携镜像，赋权后直接运行 |
+| **Linux** | Ubuntu / Debian / 统信 UOS / 银河麒麟 | `SQLGod-1.4.2-linux-x64.deb` | 浏览器下载 | 执行 `sudo apt install ./SQLGod-1.4.2-linux-x64.deb` 安装 |
+| **Linux** | Fedora / RHEL / openEuler / Rocky | `SQLGod-1.4.2-linux-x64.rpm` | 浏览器下载 | 执行 `sudo dnf install ./SQLGod-1.4.2-linux-x64.rpm` 安装 |
 
 <details>
 <summary>首次运行安全提示（Windows / macOS / Linux）</summary>
@@ -114,7 +114,7 @@
   ```
 - **Linux**：
   - 推荐优先安装 `.deb` 或 `.rpm` 包，可自动注册桌面图标与启动器菜单（`sqlgod.desktop`）。
-  - 使用 `AppImage` 时需先赋予执行权限：`chmod +x SQLGod-1.4.0-linux-x64.AppImage`；若在 Ubuntu 24.04 等限制非特权用户命名空间的发行版遇到沙盒报错，请追加 `--no-sandbox` 参数启动。
+  - 使用 `AppImage` 时需先赋予执行权限：`chmod +x SQLGod-1.4.2-linux-x64.AppImage`；若在 Ubuntu 24.04 等限制非特权用户命名空间的发行版遇到沙盒报错，请追加 `--no-sandbox` 参数启动。
 
 </details>
 
@@ -217,10 +217,10 @@ npm run build
 ### 本地打包命令
 
 ```bash
-# Windows：生成安装版 (SQLGod-1.4.0-windows-x64-setup.exe) 与便携版 (SQLGod-1.4.0-windows-x64-portable.exe)
+# Windows：生成安装版 (SQLGod-1.4.2-windows-x64-setup.exe) 与便携版 (SQLGod-1.4.2-windows-x64-portable.exe)
 npm run package:win
 
-# Windows：编译轻量托盘启动器 (SQLGod-1.4.0-windows-x64-lite.exe)
+# Windows：编译轻量托盘启动器 (SQLGod-1.4.2-windows-x64-lite.exe)
 npm run package:lite
 
 # macOS（需在 macOS 环境运行）：生成 arm64 与 x64 的 .dmg 与 .zip
@@ -234,7 +234,7 @@ npm run package:linux
 
 仓库通过 [`.github/workflows/release.yml`](.github/workflows/release.yml) 与 [`scripts/extract-release-notes.mjs`](scripts/extract-release-notes.mjs) 实现三端并行构建与发布：
 
-1. **标签推送自动发版**：推送 `v*` 标签（例如 `git tag v1.4.0` 后执行 `git push origin v1.4.0`），云端会自动构建 Windows / macOS / Linux 全套安装包及 `*.blockmap` / `latest.yml` / `latest-linux.yml`，并从 [`CHANGELOG.md`](CHANGELOG.md) 提取当期中文更新说明发布到 GitHub Releases。
+1. **标签推送自动发版**：推送 `v*` 标签（例如 `git tag v1.4.2` 后执行 `git push origin v1.4.2`），云端会自动构建 Windows / macOS / Linux 全套安装包及 `*.blockmap` / `latest.yml` / `latest-linux.yml`，并从 [`CHANGELOG.md`](CHANGELOG.md) 提取当期中文更新说明发布到 GitHub Releases。
 2. **手动试构建**：在仓库 **Actions → Release → Run workflow** 可直接触发全平台构建验证产物。
 3. **代码签名（可选）**：未配置 Apple Secrets 时自动使用 ad-hoc 签名；如需正式公证可在仓库 Secrets 中配置 `CSC_LINK`、`CSC_KEY_PASSWORD` 及 Apple 公证凭据。`.gitignore` 已默认排除 `release/` 与各类安装包产物。
 

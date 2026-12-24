@@ -2,7 +2,7 @@
 
 # ⌨️ 快捷键大全、个性化与常见问题 FAQ
 
-本页收录 SQLGod `v1.4.0` 全部经过源码核实的跨平台快捷键对照表、外观与轻量化性能体系说明，以及本地数据存储、自动更新、国产数据库与系统安全提示等高频问题解答。
+本页收录 SQLGod `v1.4.2` 全部经过源码核实的跨平台快捷键对照表、外观与轻量化性能体系说明，以及本地数据存储、自动更新、国产数据库与系统安全提示等高频问题解答。
 
 ---
 
@@ -165,7 +165,7 @@ SQLGod 在启动 `3` 秒后静默检查 GitHub Releases 最新版本（之后每
   ```bash
   xattr -cr /Applications/SQLGod.app
   ```
-- **Linux（`AppImage` 权限与沙盒报错）**：推荐优先使用 `.deb` / `.rpm` 安装包（自动注册 `sqlgod.desktop` 图标与菜单）。若直接运行 `AppImage`，先执行 `chmod +x SQLGod-1.4.0-linux-x64.AppImage`；在 Ubuntu 24.04 等限制非特权用户命名空间的系统中如遇到沙盒权限报错，请附加 `--no-sandbox` 参数运行。
+- **Linux（`AppImage` 权限与沙盒报错）**：推荐优先使用 `.deb` / `.rpm` 安装包（自动注册 `sqlgod.desktop` 图标与菜单）。若直接运行 `AppImage`，先执行 `chmod +x SQLGod-1.4.2-linux-x64.AppImage`；在 Ubuntu 24.04 等限制非特权用户命名空间的系统中如遇到沙盒权限报错，请附加 `--no-sandbox` 参数运行。
 
 ---
 

@@ -2,7 +2,7 @@
 
 # 快速入门与安装指南
 
-本章介绍如何在 Windows、macOS 与 Linux 上安装并安全启动 **SQLGod v1.4.0**，了解应用内自动更新机制与主界面布局，并通过内置 SQLite 示例电商库在 3 分钟内完成第一次查询。
+本章介绍如何在 Windows、macOS 与 Linux 上安装并安全启动 **SQLGod v1.4.2**，了解应用内自动更新机制与主界面布局，并通过内置 SQLite 示例电商库在 3 分钟内完成第一次查询。
 
 ---
 
@@ -10,16 +10,16 @@
 
 SQLGod 所有发行包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>` 命名规范，请前往 [GitHub Releases 最新版本](https://github.com/wutianxiang991216/SQLGod/releases/latest) 根据你的操作系统与使用习惯选择对应安装包：
 
-| 平台 | 架构 / 适用系统 | 安装包文件名（`v1.4.0`） | 应用内自动更新 | 适用说明 |
+| 平台 | 架构 / 适用系统 | 安装包文件名（`v1.4.2`） | 应用内自动更新 | 适用说明 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows** | x64（安装版，推荐） | `SQLGod-1.4.0-windows-x64-setup.exe` | **支持** | 标准 NSIS 中文安装向导，支持自定义安装路径、创建桌面与开始菜单快捷方式 |
-| **Windows** | x64（便携版） | `SQLGod-1.4.0-windows-x64-portable.exe` | 浏览器下载 | 单文件免安装便携版，适合 U 盘随身携带或受限办公电脑 |
-| **Windows** | x64（轻量托盘版） | `SQLGod-1.4.0-windows-x64-lite.exe` | 浏览器下载 | 超轻量托盘启动器，共享系统浏览器内核；需搭配本机 Node.js 与构建产物目录运行 |
-| **macOS** | Apple Silicon (M 系列) | `SQLGod-1.4.0-macos-arm64.dmg` / `.zip` | 浏览器下载 | 推荐 M1 / M2 / M3 / M4 等 Apple Silicon 芯片 Mac 使用 |
-| **macOS** | Intel | `SQLGod-1.4.0-macos-x64.dmg` / `.zip` | 浏览器下载 | 适用 Intel x86_64 处理器 Mac |
-| **Linux** | x86_64 通用便携镜像 | `SQLGod-1.4.0-linux-x64.AppImage` | **支持** | 免安装单文件镜像，赋予执行权限后即可直接运行 |
-| **Linux** | Ubuntu / Debian / 统信 UOS / 银河麒麟 | `SQLGod-1.4.0-linux-x64.deb` | 浏览器下载 | 系统级安装（`sudo apt install ./SQLGod-1.4.0-linux-x64.deb`），自动注册桌面图标 |
-| **Linux** | Fedora / RHEL / openEuler / Rocky | `SQLGod-1.4.0-linux-x64.rpm` | 浏览器下载 | 系统级安装（`sudo dnf install ./SQLGod-1.4.0-linux-x64.rpm`），自动注册桌面图标 |
+| **Windows** | x64（安装版，推荐） | `SQLGod-1.4.2-windows-x64-setup.exe` | **支持** | 标准 NSIS 中文安装向导，支持自定义安装路径、创建桌面与开始菜单快捷方式 |
+| **Windows** | x64（便携版） | `SQLGod-1.4.2-windows-x64-portable.exe` | 浏览器下载 | 单文件免安装便携版，适合 U 盘随身携带或受限办公电脑 |
+| **Windows** | x64（轻量托盘版） | `SQLGod-1.4.2-windows-x64-lite.exe` | 浏览器下载 | 超轻量托盘启动器，共享系统浏览器内核；需搭配本机 Node.js 与构建产物目录运行 |
+| **macOS** | Apple Silicon (M 系列) | `SQLGod-1.4.2-macos-arm64.dmg` / `.zip` | 浏览器下载 | 推荐 M1 / M2 / M3 / M4 等 Apple Silicon 芯片 Mac 使用 |
+| **macOS** | Intel | `SQLGod-1.4.2-macos-x64.dmg` / `.zip` | 浏览器下载 | 适用 Intel x86_64 处理器 Mac |
+| **Linux** | x86_64 通用便携镜像 | `SQLGod-1.4.2-linux-x64.AppImage` | **支持** | 免安装单文件镜像，赋予执行权限后即可直接运行 |
+| **Linux** | Ubuntu / Debian / 统信 UOS / 银河麒麟 | `SQLGod-1.4.2-linux-x64.deb` | 浏览器下载 | 系统级安装（`sudo apt install ./SQLGod-1.4.2-linux-x64.deb`），自动注册桌面图标 |
+| **Linux** | Fedora / RHEL / openEuler / Rocky | `SQLGod-1.4.2-linux-x64.rpm` | 浏览器下载 | 系统级安装（`sudo dnf install ./SQLGod-1.4.2-linux-x64.rpm`），自动注册桌面图标 |
 
 > [!NOTE]
 > **窗口与分辨率建议**：SQLGod 桌面窗口最小尺寸为 `820 × 560`；在 `1280 × 800` 及以上分辨率可完整、无裁切地显示精简后的核心工具栏与三栏布局。
@@ -52,14 +52,14 @@ SQLGod 所有发行包统一采用 `SQLGod-<version>-<os>-<arch>[-<type>].<ext>`
 - **使用 `.AppImage`**：首次运行需先赋予可执行权限：
 
   ```bash
-  chmod +x SQLGod-1.4.0-linux-x64.AppImage
-  ./SQLGod-1.4.0-linux-x64.AppImage
+  chmod +x SQLGod-1.4.2-linux-x64.AppImage
+  ./SQLGod-1.4.2-linux-x64.AppImage
   ```
 
   在 Ubuntu 24.04 等默认限制非特权用户命名空间的发行版上，若遇到 Chrome/Electron 沙盒权限报错，可附加 `--no-sandbox` 参数运行，或直接安装 `.deb` / `.rpm` 系统包：
 
   ```bash
-  ./SQLGod-1.4.0-linux-x64.AppImage --no-sandbox
+  ./SQLGod-1.4.2-linux-x64.AppImage --no-sandbox
   ```
 
 ---
