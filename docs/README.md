@@ -4,7 +4,7 @@
   <img src="../build/icon.png" width="72" height="72" alt="SQLGod" />
 </p>
 
-# SQLGod v1.4.2 中文用户手册
+# SQLGod v1.4.3 中文用户手册
 
 欢迎使用 **SQLGod**！SQLGod 是一款基于 Electron + React + TypeScript 构建的现代化、轻量化跨平台多引擎数据库桌面管理工作台，融合 Apple macOS Sequoia HIG 视觉与交互设计，开箱支持 **18 种常用与国产数据库**，提供从连接管理、SQL 开发、数据编辑、结构/数据同步、ER 建模到端到端加密云同步的完整工作流。
 
@@ -43,7 +43,7 @@
 ## 相关项目文档
 
 - **项目首页与源码开发指南**：[../README.md](../README.md) — 核心特性概览、GitHub Release 下载汇总及本地开发打包命令。
-- **版本更新日志**：[../CHANGELOG.md](../CHANGELOG.md) — 查看 `v1.0.0` 至 `v1.4.2` 的完整功能迭代与修复记录。
+- **版本更新日志**：[../CHANGELOG.md](../CHANGELOG.md) — 查看 `v1.0.0` 至 `v1.4.3` 的完整功能迭代与修复记录。
 - **获取安装包**：前往 [GitHub Releases 最新版本页面](https://github.com/wutianxiang991216/SQLGod/releases/latest) 下载对应平台安装程序。
 - **问题反馈与功能建议**：遇到 Bug 或有新需求，欢迎在 [GitHub Issues](https://github.com/wutianxiang991216/SQLGod/issues) 提交反馈。
 

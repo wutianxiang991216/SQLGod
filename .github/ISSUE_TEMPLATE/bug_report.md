@@ -18,7 +18,7 @@ assignees: []
 
 ## 运行环境信息
 
-- **SQLGod 版本**：（例如 `v1.4.2`，可在菜单栏「帮助 → 关于 SQLGod」查看）
+- **SQLGod 版本**：（例如 `v1.4.3`，可在菜单栏「帮助 → 关于 SQLGod」查看）
 - **操作系统与架构**：（例如 `Windows 11 x64` / `macOS 15 arm64` / `Ubuntu 24.04 x64`）
 - **安装包形态**：（例如 `Windows setup.exe` / `portable.exe` / `lite.exe` / `macOS dmg` / `Linux AppImage` / `.deb` / `.rpm` / 源码运行）
 - **数据库引擎与版本**：（如适用，例如 `MySQL 8.0` / `达梦 DM8` / `openGauss 5.0` / `OceanBase 4.x` / `Redis 7` / 无关特定库）
