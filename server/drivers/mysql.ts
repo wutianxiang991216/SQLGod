@@ -32,6 +32,62 @@ import { splitSqlStatements } from '../core/importExport';
 import { createSshTunnel, type SshTunnelHandle } from './sshTunnel';
 import type { DatabaseDriver } from './types';
 
+export function buildMysqlPoolOptions(
+  config: ConnectionConfig,
+  host: string,
+  port: number
+): mysql.PoolOptions {
+  let sslOpt: mysql.SslOptions | undefined;
+  if (config.ssl?.enabled) {
+    sslOpt = {
+      rejectUnauthorized: config.ssl.rejectUnauthorized !== false,
+      ca: config.ssl.ca ? fs.readFileSync(config.ssl.ca, 'utf8') : undefined,
+      cert: config.ssl.cert ? fs.readFileSync(config.ssl.cert, 'utf8') : undefined,
+      key: config.ssl.key ? fs.readFileSync(config.ssl.key, 'utf8') : undefined,
+    };
+  }
+
+  const allowPublicKeyRetrieval =
+    config.options?.allowPublicKeyRetrieval ?? Boolean(config.ssh?.enabled);
+
+  return {
+    host,
+    port,
+    user: config.username || 'root',
+    password: config.password || '',
+    database: config.database || undefined,
+    ssl: sslOpt,
+    allowPublicKeyRetrieval,
+    connectTimeout: config.options?.connectTimeout || 10000,
+    waitForConnections: true,
+    connectionLimit: 5,
+    supportBigNumbers: true,
+    bigNumberStrings: false,
+    dateStrings: true,
+  };
+}
+
+export function formatMysqlError(err: unknown): Error {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? (err as { code?: unknown }).code
+      : undefined;
+  const rawMessage = err instanceof Error ? err.message : String(err);
+
+  if (
+    code === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED' ||
+    /allowPublicKeyRetrieval|PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED/i.test(rawMessage)
+  ) {
+    const wrapped = new Error(
+      'MySQL 服务端使用 caching_sha2_password 认证，但当前未开启 SSL/TLS，驱动默认禁止在非加密通道获取服务端 RSA 公钥。请在「SSL」页签开启 SSL/TLS（内网自签证书可取消勾选“验证服务器证书”），或在「高级」页签勾选「允许非 SSL 连接获取服务端 RSA 公钥 (allowPublicKeyRetrieval)」后重试。'
+    ) as Error & { code?: string };
+    wrapped.code = 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED';
+    return wrapped;
+  }
+
+  return err instanceof Error ? err : new Error(rawMessage);
+}
+
 export class MysqlDriver implements DatabaseDriver {
   readonly engine: DatabaseEngine;
   private pool: mysql.Pool | null = null;
@@ -52,30 +108,7 @@ export class MysqlDriver implements DatabaseDriver {
       port = this.tunnel.localPort;
     }
 
-    let sslOpt: mysql.SslOptions | undefined;
-    if (this.config.ssl?.enabled) {
-      sslOpt = {
-        rejectUnauthorized: this.config.ssl.rejectUnauthorized !== false,
-        ca: this.config.ssl.ca ? fs.readFileSync(this.config.ssl.ca, 'utf8') : undefined,
-        cert: this.config.ssl.cert ? fs.readFileSync(this.config.ssl.cert, 'utf8') : undefined,
-        key: this.config.ssl.key ? fs.readFileSync(this.config.ssl.key, 'utf8') : undefined,
-      };
-    }
-
-    this.pool = mysql.createPool({
-      host,
-      port,
-      user: this.config.username || 'root',
-      password: this.config.password || '',
-      database: this.config.database || undefined,
-      ssl: sslOpt,
-      connectTimeout: this.config.options?.connectTimeout || 10000,
-      waitForConnections: true,
-      connectionLimit: 5,
-      supportBigNumbers: true,
-      bigNumberStrings: false,
-      dateStrings: true,
-    });
+    this.pool = mysql.createPool(buildMysqlPoolOptions(this.config, host, port));
   }
 
   private ensurePool(): mysql.Pool {
@@ -97,28 +130,36 @@ export class MysqlDriver implements DatabaseDriver {
   async ping(): Promise<{ version: string; latencyMs: number }> {
     const start = Date.now();
     await this.connect();
-    const [rows] = await this.ensurePool().query<mysql.RowDataPacket[]>(
-      'SELECT VERSION() AS v'
-    );
-    return {
-      version: String(rows[0]?.v || this.engine),
-      latencyMs: Date.now() - start,
-    };
+    try {
+      const [rows] = await this.ensurePool().query<mysql.RowDataPacket[]>(
+        'SELECT VERSION() AS v'
+      );
+      return {
+        version: String(rows[0]?.v || this.engine),
+        latencyMs: Date.now() - start,
+      };
+    } catch (err) {
+      throw formatMysqlError(err);
+    }
   }
 
   async listDatabases(): Promise<DatabaseInfo[]> {
     await this.connect();
-    const [rows] = await this.ensurePool().query<mysql.RowDataPacket[]>(
-      `SELECT
+    try {
+      const [rows] = await this.ensurePool().query<mysql.RowDataPacket[]>(
+        `SELECT
         SCHEMA_NAME AS name,
         DEFAULT_CHARACTER_SET_NAME AS charset
        FROM information_schema.SCHEMATA
        ORDER BY SCHEMA_NAME`
-    );
-    return rows.map((r) => ({
-      name: String(r.name),
-      charset: r.charset ? String(r.charset) : undefined,
-    }));
+      );
+      return rows.map((r) => ({
+        name: String(r.name),
+        charset: r.charset ? String(r.charset) : undefined,
+      }));
+    } catch (err) {
+      throw formatMysqlError(err);
+    }
   }
 
   async createDatabase(name: string): Promise<void> {

@@ -109,10 +109,15 @@ class ConnectionManager {
         serverVersion: ping.version,
       };
     } catch (err) {
+      const errorCode =
+        err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : undefined;
       return {
         ok: false,
         latencyMs: Date.now() - start,
         error: err instanceof Error ? err.message : String(err),
+        ...(errorCode ? { errorCode } : {}),
       };
     } finally {
       await driver.close().catch(() => {});

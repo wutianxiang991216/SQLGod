@@ -53,6 +53,7 @@ export interface ConnectionOptions {
   encrypt?: boolean;
   trustServerCertificate?: boolean;
   instanceName?: string;
+  allowPublicKeyRetrieval?: boolean;
 }
 
 export interface ConnectionConfig {
@@ -90,6 +91,7 @@ export interface ConnectionTestResult {
   latencyMs: number;
   serverVersion?: string;
   error?: string;
+  errorCode?: string;
 }
 
 export interface DatabaseInfo {

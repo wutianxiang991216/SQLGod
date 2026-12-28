@@ -2,6 +2,12 @@
 
 本文件记录 **SQLGod** 各正式版本的功能新增、体验优化与问题修复；语义化版本遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [1.4.4] - 2026-12-28
+
+### 🔧 MySQL 8+ `caching_sha2_password` 认证兼容与一键修复
+- **新增 `allowPublicKeyRetrieval` 高级选项**：在 MySQL 家族引擎（MySQL / MariaDB / OceanBase / TiDB / PolarDB / Doris）连接配置的 **「高级」** 页签新增「允许非 SSL 连接获取服务端 RSA 公钥 (`allowPublicKeyRetrieval`)」复选框，解决未启用 SSL 的本地 / 内网 MySQL 8.0+ 连接因 `mysql2` 安全策略报错无法登录的问题；普通直连默认保持关闭，SSH 隧道连接在未显式指定时默认放行。
+- **中文报错指引与一键重连**：捕获 `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` 错误并转换为清晰的中文排查提示；测试连接失败时在弹窗内直接提供 **「启用 SSL（免校验证书）并重试」** 与 **「允许获取公钥并重试」** 两个快捷按钮，点击即自动更新配置并重测。
+
 ## [1.4.3] - 2026-12-25
 
 ### 🎨 S09 轻盈叠色圆弧几何·斜金冠家族图标与文档截图焕新

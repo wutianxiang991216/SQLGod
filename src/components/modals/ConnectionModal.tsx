@@ -25,6 +25,7 @@ import {
   STANDARD_ENGINES,
   getEngineDefaults,
   isDmEngine,
+  isMysqlFamily,
   isOracleFamily,
   isPostgresFamily,
 } from '../../../shared/engines';
@@ -105,6 +106,9 @@ export const ConnectionModal: React.FC<{
   const [trustServerCertificate, setTrustServerCertificate] = useState(
     editConn?.options?.trustServerCertificate ?? true
   );
+  const [allowPublicKeyRetrieval, setAllowPublicKeyRetrieval] = useState(
+    editConn?.options?.allowPublicKeyRetrieval ?? false
+  );
 
   const [sslEnabled, setSslEnabled] = useState(editConn?.ssl?.enabled ?? false);
   const [sslRejectUnauthorized, setSslRejectUnauthorized] = useState(
@@ -135,55 +139,79 @@ export const ConnectionModal: React.FC<{
   const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const buildPayload = () => ({
-    id: editConn?.id,
-    name: name.trim() || `${ENGINE_META[engine].label} (${engine === 'sqlite' ? filePath : host})`,
-    engine,
-    group: group.trim() || undefined,
-    color,
-    colorLabel:
-      colorLabel === undefined
-        ? editConn
-          ? null
-          : undefined
-        : colorLabel.trim().slice(0, 12),
-    readOnly,
-    host,
-    port: Number(port) || undefined,
-    username: username || undefined,
-    password: password || undefined,
-    apiKey: engine === 'elasticsearch' && apiKey ? apiKey : undefined,
-    database: engine === 'sqlite' ? 'main' : database || undefined,
-    filePath: engine === 'sqlite' ? filePath : undefined,
-    connectMode: isOracleFamily(engine) ? connectMode : undefined,
-    serviceName: isOracleFamily(engine) ? serviceName : undefined,
-    sid: isOracleFamily(engine) ? sid : undefined,
-    uri: (engine === 'mongodb' || engine === 'elasticsearch') && uri.trim() ? uri.trim() : undefined,
-    authSource: engine === 'mongodb' ? authSource : undefined,
-    redisDb: engine === 'redis' ? Number(redisDb) : undefined,
-    options: { connectTimeout, encrypt, trustServerCertificate },
-    ssl: { enabled: sslEnabled, rejectUnauthorized: sslRejectUnauthorized },
-    ssh: sshEnabled
-      ? {
-          enabled: true,
-          host: sshHost,
-          port: Number(sshPort) || 22,
-          username: sshUser,
-          authMethod: sshAuthMethod,
-          password: sshPassword || undefined,
-          privateKeyPath: sshKeyPath || undefined,
-          passphrase: sshPassphrase || undefined,
-        }
-      : { enabled: false, host: '', port: 22, username: '', authMethod: 'password' as const },
-  });
+  interface TestConnectionOverrides {
+    sslEnabled?: boolean;
+    sslRejectUnauthorized?: boolean;
+    allowPublicKeyRetrieval?: boolean;
+  }
 
-  const handleTest = async () => {
+  const buildPayload = (overrides?: TestConnectionOverrides) => {
+    const nextSslEnabled = overrides?.sslEnabled ?? sslEnabled;
+    const nextSslRejectUnauthorized =
+      overrides?.sslRejectUnauthorized ?? sslRejectUnauthorized;
+    const nextAllowPublicKeyRetrieval =
+      overrides?.allowPublicKeyRetrieval ?? allowPublicKeyRetrieval;
+
+    return {
+      id: editConn?.id,
+      name: name.trim() || `${ENGINE_META[engine].label} (${engine === 'sqlite' ? filePath : host})`,
+      engine,
+      group: group.trim() || undefined,
+      color,
+      colorLabel:
+        colorLabel === undefined
+          ? editConn
+            ? null
+            : undefined
+          : colorLabel.trim().slice(0, 12),
+      readOnly,
+      host,
+      port: Number(port) || undefined,
+      username: username || undefined,
+      password: password || undefined,
+      apiKey: engine === 'elasticsearch' && apiKey ? apiKey : undefined,
+      database: engine === 'sqlite' ? 'main' : database || undefined,
+      filePath: engine === 'sqlite' ? filePath : undefined,
+      connectMode: isOracleFamily(engine) ? connectMode : undefined,
+      serviceName: isOracleFamily(engine) ? serviceName : undefined,
+      sid: isOracleFamily(engine) ? sid : undefined,
+      uri: (engine === 'mongodb' || engine === 'elasticsearch') && uri.trim() ? uri.trim() : undefined,
+      authSource: engine === 'mongodb' ? authSource : undefined,
+      redisDb: engine === 'redis' ? Number(redisDb) : undefined,
+      options: {
+        connectTimeout,
+        encrypt,
+        trustServerCertificate,
+        ...(isMysqlFamily(engine)
+          ? { allowPublicKeyRetrieval: nextAllowPublicKeyRetrieval }
+          : {}),
+      },
+      ssl: {
+        enabled: nextSslEnabled,
+        rejectUnauthorized: nextSslRejectUnauthorized,
+      },
+      ssh: sshEnabled
+        ? {
+            enabled: true,
+            host: sshHost,
+            port: Number(sshPort) || 22,
+            username: sshUser,
+            authMethod: sshAuthMethod,
+            password: sshPassword || undefined,
+            privateKeyPath: sshKeyPath || undefined,
+            passphrase: sshPassphrase || undefined,
+          }
+        : { enabled: false, host: '', port: 22, username: '', authMethod: 'password' as const },
+    };
+  };
+
+  const handleTest = async (overrides?: TestConnectionOverrides) => {
     setTesting(true);
     setTestResult(null);
     try {
       const res = await apiFetch<ConnectionTestResult>('/api/connections/test', {
         method: 'POST',
-        body: JSON.stringify(buildPayload()),
+        body: JSON.stringify(buildPayload(overrides)),
       });
       setTestResult(res);
     } catch (err) {
@@ -575,6 +603,25 @@ export const ConnectionModal: React.FC<{
                   className="nv-input w-36 nv-mono"
                 />
               </div>
+              {isMysqlFamily(engine) && (
+                <div className="space-y-1.5 pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      data-testid="conn-allow-public-key-checkbox"
+                      type="checkbox"
+                      checked={allowPublicKeyRetrieval}
+                      onChange={(e) => setAllowPublicKeyRetrieval(e.target.checked)}
+                    />
+                    <span>允许非 SSL 连接获取服务端 RSA 公钥 (allowPublicKeyRetrieval)</span>
+                  </label>
+                  <p
+                    className="pl-5 text-[11px] leading-relaxed"
+                    style={{ color: 'var(--nv-text-muted)' }}
+                  >
+                    适用于 MySQL 8.0+ 使用 caching_sha2_password 且服务端未启用 SSL 的本地 / 内网环境；公网环境建议优先在「SSL」页签开启 TLS 加密。
+                  </p>
+                </div>
+              )}
               {engine === 'mssql' && (
                 <>
                   <label className="flex items-center gap-2 cursor-pointer">
@@ -1066,28 +1113,69 @@ export const ConnectionModal: React.FC<{
             );
           })()}
 
-          {testResult && (
-            <div
-              className="p-2.5 rounded flex items-start gap-2 text-[11.5px]"
-              style={{
-                background: testResult.ok
-                  ? 'var(--nv-diff-insert-bg)'
-                  : 'var(--nv-diff-delete-bg)',
-                border: `1px solid ${testResult.ok ? 'var(--nv-green)' : 'var(--nv-red)'}`,
-              }}
-            >
-              {testResult.ok ? (
-                <CheckCircle2 size={15} style={{ color: 'var(--nv-green)' }} />
-              ) : (
-                <XCircle size={15} style={{ color: 'var(--nv-red)' }} />
-              )}
-              <div className="flex-1 break-words">
-                {testResult.ok
-                  ? `连接成功！(${testResult.serverVersion}, ${testResult.latencyMs}ms)`
-                  : `连接失败: ${testResult.error}`}
+          {testResult && (() => {
+            const isPublicKeyRetrievalError =
+              !testResult.ok &&
+              isMysqlFamily(engine) &&
+              (testResult.errorCode === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED' ||
+                /allowPublicKeyRetrieval|PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED|caching_sha2_password/i.test(
+                  testResult.error || ''
+                ));
+
+            return (
+              <div
+                className="p-2.5 rounded flex items-start gap-2 text-[11.5px]"
+                style={{
+                  background: testResult.ok
+                    ? 'var(--nv-diff-insert-bg)'
+                    : 'var(--nv-diff-delete-bg)',
+                  border: `1px solid ${testResult.ok ? 'var(--nv-green)' : 'var(--nv-red)'}`,
+                }}
+              >
+                {testResult.ok ? (
+                  <CheckCircle2 size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--nv-green)' }} />
+                ) : (
+                  <XCircle size={15} className="shrink-0 mt-0.5" style={{ color: 'var(--nv-red)' }} />
+                )}
+                <div className="flex-1 break-words space-y-2">
+                  <div>
+                    {testResult.ok
+                      ? `连接成功！(${testResult.serverVersion}, ${testResult.latencyMs}ms)`
+                      : `连接失败: ${testResult.error}`}
+                  </div>
+                  {isPublicKeyRetrievalError && (
+                    <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                      <button
+                        type="button"
+                        data-testid="conn-fix-enable-ssl-btn"
+                        disabled={testing}
+                        onClick={() => {
+                          setSslEnabled(true);
+                          setSslRejectUnauthorized(false);
+                          void handleTest({ sslEnabled: true, sslRejectUnauthorized: false });
+                        }}
+                        className="nv-btn !h-6 !px-2.5 text-[11px]"
+                      >
+                        启用 SSL（免校验证书）并重试
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="conn-fix-allow-pubkey-btn"
+                        disabled={testing}
+                        onClick={() => {
+                          setAllowPublicKeyRetrieval(true);
+                          void handleTest({ allowPublicKeyRetrieval: true });
+                        }}
+                        className="nv-btn !h-6 !px-2.5 text-[11px]"
+                      >
+                        允许获取公钥并重试
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
 
         {/* Footer */}
@@ -1101,7 +1189,7 @@ export const ConnectionModal: React.FC<{
           <button
             data-testid="conn-test-btn"
             disabled={testing}
-            onClick={handleTest}
+            onClick={() => handleTest()}
             className="nv-btn"
           >
             {testing ? <Loader2 size={12} className="animate-spin" /> : <Plug size={12} />}
